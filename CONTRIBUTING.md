@@ -84,6 +84,48 @@ yarn test
 ```
 
 
+### iOS VoiceOver regression checks
+
+Rebuild the example app after native changes and enable VoiceOver on a physical
+iOS device. JavaScript unit tests do not validate VoiceOver speech delivery.
+
+- Trigger a toast with a title and description. Both should be announced once,
+  after any speech already in progress, without moving focus from the trigger.
+- Check title-only and description-only toasts. Blank content should be silent.
+- Use a description long enough to outlast the toast's duration. Speech should
+  finish after the toast fades out.
+- Update a visible toast with the same ID. Its new content should be announced.
+  Update it again immediately; only the latest pending content should be read.
+- Dismiss a toast immediately after showing it. Its pending announcement should
+  be cancelled. Repeat with a new toast using the dismissed toast's ID.
+- Trigger several stacked toasts quickly. Reflow animations should not prevent
+  the surviving toasts from being announced.
+- Repeat with a native modal open and with the keyboard visible. Check that
+  accessibility focus, keyboard input, and the app's controls remain usable.
+- Turn VoiceOver off and verify normal presentation, haptics, and dismissal.
+
+### Android TalkBack regression checks
+
+Rebuild the example app after native changes and enable TalkBack on a physical
+Android device. JavaScript unit tests do not validate TalkBack speech delivery.
+
+- Trigger title-only, description-only, and combined title/description toasts.
+  Check that all non-blank message content is announced without duplicate speech.
+- Use a description long enough to outlast the toast's duration. Speech should
+  finish after the toast fades out.
+- Update a visible toast with the same ID. Check that the replacement view
+  announces its new content.
+- Trigger several stacked toasts quickly and check speech delivery. Android
+  announces on view attachment; do not assume iOS speech queuing or cancellation
+  of pending announcements during rapid updates and dismissals.
+- Repeat with a native modal open and with the keyboard visible. Check that
+  app controls and keyboard input remain usable and that dialog replacement
+  does not repeat the same announcement.
+- For persistent toasts with action, cancel, or close buttons, check TalkBack
+  navigation and activation, then check physical keyboard navigation. Record
+  any unreachable controls; announcement support alone does not validate them.
+- Turn TalkBack off and verify normal presentation, haptics, and dismissal.
+
 ### Commit message convention
 
 We follow the [conventional commits specification](https://www.conventionalcommits.org/en) for our commit messages:
