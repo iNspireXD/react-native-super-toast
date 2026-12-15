@@ -258,10 +258,10 @@ static CGRect SuperToastKeyboardFrame;
   [container addSubview:entry.slot];
   [_entries addObject:entry];
 
-  [self announce:entry];
   [self scheduleTimer:entry delay:config.duration];
   [self evictOverflow:config];
   [self layout];
+  [self announce:entry];
 }
 
 - (void)dismiss:(NSString *)toastId
@@ -300,10 +300,10 @@ static CGRect SuperToastKeyboardFrame;
   entry.measuredWidth = 0;
   entry.swiping = NO;
 
-  [self announce:entry];
   [self scheduleTimer:entry delay:config.duration];
   [self evictOverflow:config];
   [self layout];
+  [self announce:entry];
 }
 
 - (SuperToastEntry *)activeEntryWithId:(NSString *)toastId
@@ -346,16 +346,43 @@ static CGRect SuperToastKeyboardFrame;
     [generator impactOccurred];
   }
 
+  if (!UIAccessibilityIsVoiceOverRunning()) {
+    return;
+  }
+
   NSMutableArray<NSString *> *parts = [NSMutableArray new];
-  if (config.title.length > 0) {
-    [parts addObject:config.title];
+  for (NSString *text in @[ config.title ?: @"", config.toastDescription ?: @"" ]) {
+    NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (trimmed.length > 0) {
+      [parts addObject:trimmed];
+    }
   }
-  if (config.toastDescription) {
-    [parts addObject:config.toastDescription];
+  if (parts.count == 0) {
+    return;
   }
-  if (parts.count > 0) {
-    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, [parts componentsJoinedByString:@". "]);
-  }
+
+  NSAttributedString *announcement =
+      [[NSAttributedString alloc] initWithString:[parts componentsJoinedByString:@". "]
+                                     attributes:@{UIAccessibilitySpeechAttributeQueueAnnouncement : @YES}];
+
+  // Let the overlay window and entrance animation settle before posting.
+  // Posting during presentation can be dropped by VoiceOver's focus updates.
+  // Use a delay rather than an animation completion: stack reflows can replace
+  // an entry's animator before its entrance completes.
+  __weak SuperToastHost *weakSelf = self;
+  __weak SuperToastEntry *weakEntry = entry;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kEnterDuration * NSEC_PER_SEC)),
+                 dispatch_get_main_queue(), ^{
+                   SuperToastHost *host = weakSelf;
+                   SuperToastEntry *current = weakEntry;
+                   if (!host || !current || current.config != config ||
+                       [host activeEntryWithId:config.toastId] != current || !UIAccessibilityIsVoiceOverRunning()) {
+                     return;
+                   }
+                   // Queue speech without moving focus or tying its lifetime to
+                   // the toast's auto-dismiss timer.
+                   UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, announcement);
+                 });
 }
 
 #pragma mark - Window

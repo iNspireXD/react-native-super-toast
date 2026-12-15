@@ -55,6 +55,26 @@ iOS and Android.
   `UIWindow` on iOS), with no Reanimated, Gesture Handler, Screens, or SVG
   dependency
 
+## Accessibility
+
+Toasts announce their title and optional description through VoiceOver on iOS
+and TalkBack on Android. No manual
+`AccessibilityInfo.announceForAccessibility()` call is needed on either platform.
+
+On iOS, announcements post after presentation and queue behind existing speech
+without moving accessibility focus. Updates to an existing toast announce its
+latest content; updates or dismissals before an announcement is posted cancel
+the pending content.
+
+On Android, the native toast view announces its content when attached to its
+dialog window, including when an update replaces the view. Speech timing and
+interruption follow TalkBack's behavior; the iOS queuing and pending-announcement
+cancellation behavior does not apply to Android.
+
+The visual duration does not wait for speech to finish. Use transient toasts for
+non-critical status messages; essential information and actions should also be
+available in the app's main interface.
+
 ## Installation
 
 ```sh
