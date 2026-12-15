@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/iNspireXD/react-native-super-toast/compare/v0.2.1...v0.2.2) (2026-12-15)
+
+
+### Features
+
+* add accessibility support for VoiceOver and TalkBack in toast notifications ([#3](https://github.com/iNspireXD/react-native-super-toast/issues/3)) ([0962f85](https://github.com/iNspireXD/react-native-super-toast/commit/0962f859894c6b17bbfbad08f83232f01bf204b1))
+
 ## [0.2.1](https://github.com/iNspireXD/react-native-super-toast/compare/v0.2.0...v0.2.1) (2026-09-21)
 
 # 0.2.0 (2026-09-21)
