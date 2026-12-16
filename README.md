@@ -558,3 +558,10 @@ toast.promise(save(), {
 
 Both delays are milliseconds and default to zero. A fast result skips loading.
 State-specific options override shared options for that state only.
+
+### Undo and countdowns
+
+`toast.undo('Archived', { onUndo: restore, onExpire: finish })` offers five
+seconds to undo. Only a timeout calls `onExpire`. Swiping and explicit dismissal
+do not trigger either operation. Use `countdown: 'bar'`, `'ring'`, or `'text'`
+on any timed toast. Explicit upload progress takes precedence over a countdown.

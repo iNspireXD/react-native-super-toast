@@ -51,6 +51,7 @@ class ToastDialogHost(
     var remainingMs = 0L
     var timerPaused = false
     var manuallyPaused = false
+    var countdownTick: Runnable? = null
     var dismissing = false
     var swiping = false
     var hasEntered = false
@@ -549,12 +550,24 @@ class ToastDialogHost(
     entry.dismissRunnable = runnable
     entry.dismissAtUptimeMs = SystemClock.uptimeMillis() + delayMs
     mainHandler.postDelayed(runnable, delayMs)
+    if (entry.config.countdown) {
+      val tick = object : Runnable {
+        override fun run() {
+          val left = entry.dismissAtUptimeMs - SystemClock.uptimeMillis()
+          entry.view.updateProgress((left.toFloat() / entry.config.durationMs).coerceIn(0f, 1f))
+          if (left > 0) mainHandler.postDelayed(this, 80)
+        }
+      }
+      entry.countdownTick = tick
+      mainHandler.post(tick)
+    }
     if (entry.manuallyPaused) pauseTimer(entry)
   }
 
   private fun pauseTimer(entry: Entry) {
     val runnable = entry.dismissRunnable ?: return
     mainHandler.removeCallbacks(runnable)
+    entry.countdownTick?.let { mainHandler.removeCallbacks(it) }
     entry.dismissRunnable = null
     entry.remainingMs = max(0L, entry.dismissAtUptimeMs - SystemClock.uptimeMillis())
     entry.timerPaused = true
@@ -566,6 +579,8 @@ class ToastDialogHost(
   }
 
   private fun cancelTimer(entry: Entry) {
+    entry.countdownTick?.let { mainHandler.removeCallbacks(it) }
+    entry.countdownTick = null
     entry.dismissRunnable?.let { mainHandler.removeCallbacks(it) }
     entry.dismissRunnable = null
     entry.dismissAtUptimeMs = 0L

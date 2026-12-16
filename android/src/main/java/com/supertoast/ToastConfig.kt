@@ -49,6 +49,7 @@ data class ToastConfig(
   val variant: String,
   val fitContent: Boolean,
   val island: Boolean,
+  val countdown: Boolean,
   val progress: Float,
   val progressStyle: String,
   val title: String,
@@ -82,6 +83,7 @@ data class ToastConfig(
 
       return ToastConfig(
         id = id,
+        countdown = map.bool("countdown") ?: false,
         island = map.bool("island") ?: false,
         fitContent = map.bool("fitContent") ?: false,
         progress = map.float("progress") ?: -1f,

@@ -257,6 +257,7 @@ static CGRect SuperToastKeyboardFrame;
 @property (nonatomic) CFTimeInterval remaining;
 @property (nonatomic) BOOL timerPaused;
 @property (nonatomic) BOOL manuallyPaused;
+@property (nonatomic, strong) NSTimer *countdownTimer;
 @property (nonatomic) BOOL dismissing;
 @property (nonatomic) BOOL swiping;
 @property (nonatomic) BOOL hasEntered;
@@ -1012,6 +1013,18 @@ static CGRect SuperToastKeyboardFrame;
   [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
   entry.timer = timer;
   entry.dismissAt = CACurrentMediaTime() + delay;
+  if (entry.config.countdown) {
+    entry.countdownTimer = [NSTimer timerWithTimeInterval:0.08 repeats:YES block:^(NSTimer *tick) {
+      SuperToastEntry *item = weakEntry;
+      if (!item) {
+        [tick invalidate];
+        return;
+      }
+      NSTimeInterval left = item.dismissAt - CACurrentMediaTime();
+      [item.card updateProgress:MIN(1, MAX(0, left / item.config.duration))];
+    }];
+    [NSRunLoop.mainRunLoop addTimer:entry.countdownTimer forMode:NSRunLoopCommonModes];
+  }
   if (entry.manuallyPaused) [self pauseTimer:entry];
 }
 
@@ -1020,6 +1033,8 @@ static CGRect SuperToastKeyboardFrame;
   if (!entry.timer) {
     return;
   }
+  [entry.countdownTimer invalidate];
+  entry.countdownTimer = nil;
   [entry.timer invalidate];
   entry.timer = nil;
   entry.remaining = MAX(0, entry.dismissAt - CACurrentMediaTime());
@@ -1036,6 +1051,8 @@ static CGRect SuperToastKeyboardFrame;
 
 - (void)cancelTimer:(SuperToastEntry *)entry
 {
+  [entry.countdownTimer invalidate];
+  entry.countdownTimer = nil;
   [entry.timer invalidate];
   entry.timer = nil;
   entry.dismissAt = 0;

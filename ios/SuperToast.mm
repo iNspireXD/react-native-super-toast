@@ -81,6 +81,7 @@ static SuperToastConfig *SuperToastConfigFrom(NativeToastOptions &options)
   config.progressStyle = options.progressStyle() ?: @"bar";
   config.fitContent = options.fitContent();
   config.island = options.island();
+  config.countdown = options.countdown();
   config.variant = options.variant() ?: @"default";
   config.title = options.title() ?: @"";
   config.toastDescription = SuperToastNonBlank(options.description());

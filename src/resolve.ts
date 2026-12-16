@@ -229,9 +229,20 @@ export function resolveToast(
     ? 'dark'
     : resolveScheme(options.invert ?? config.invert ?? false);
   const colors = palettes[scheme];
-  const progress =
-    options.progress === undefined ? -1 : clampProgress(options.progress);
-  const progressStyle = options.progressStyle ?? config.progressStyle ?? 'bar';
+  const duration = resolveDuration(variant, options.duration);
+  const countdown =
+    !!options.countdown && duration > 0 && options.progress === undefined;
+  const progress = countdown
+    ? 1
+    : options.progress === undefined
+      ? -1
+      : clampProgress(options.progress);
+  const progressStyle =
+    countdown && options.countdown
+      ? options.countdown === 'text'
+        ? 'none'
+        : options.countdown
+      : (options.progressStyle ?? config.progressStyle ?? 'bar');
   const island = name === 'island';
   const tone = variant === 'loading' ? 'info' : variant;
   const rich =
@@ -283,7 +294,8 @@ export function resolveToast(
     description: options.description || undefined,
     icon: normalizeIcon(options.icon ?? config.icons?.[variant as 'success']),
     iconColor,
-    duration: resolveDuration(variant, options.duration),
+    duration,
+    countdown,
     position,
     dismissible: options.dismissible ?? true,
     closeButton: options.closeButton ?? config.closeButton ?? false,

@@ -446,7 +446,9 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 {
   if (!_percent) return;
   self.config.progress = progress;
-  _percent.text = [NSString stringWithFormat:@"%.0f%%", progress * 100];
+  _percent.text = self.config.countdown
+      ? [NSString stringWithFormat:@"%.0fs", ceil(self.config.duration * progress)]
+      : [NSString stringWithFormat:@"%.0f%%", progress * 100];
   if (!_fill) return;
   // Retarget the visible stroke, even when a new sample interrupts a tween.
   CAShapeLayer *visible = _fill.presentationLayer ?: _fill;

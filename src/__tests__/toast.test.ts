@@ -412,3 +412,22 @@ it('skips short loading states and respects minimum visible time for slower oper
     jest.useRealTimers();
   }
 });
+
+it('separates undo, expiration, and programmatic dismissal', () => {
+  const onUndo = jest.fn(),
+    onExpire = jest.fn();
+  const start = () => toast.undo('Archived', { onUndo, onExpire });
+  const id = start();
+  expect(lastShown()).toMatchObject({
+    duration: 5000,
+    countdown: true,
+    progress: 1,
+  });
+  emit(id, 'action');
+  emit(id, 'autoClose');
+  toast.dismiss(start());
+  expect(onExpire).not.toHaveBeenCalled();
+  emit(start(), 'autoClose');
+  expect(onUndo).toHaveBeenCalledTimes(1);
+  expect(onExpire).toHaveBeenCalledTimes(1);
+});

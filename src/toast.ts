@@ -19,6 +19,7 @@ import type {
   ToastVariant,
   ToastProgressOptions,
   ToastUpdate,
+  UndoOptions,
 } from './types';
 
 type Entry = {
@@ -333,6 +334,23 @@ function dismiss(id?: ToastId): ToastId | undefined {
   return id;
 }
 
+function undo(
+  title: string,
+  { label = 'Undo', onUndo, onExpire, ...options }: UndoOptions
+) {
+  return show(title, 'default', {
+    duration: 5000,
+    countdown: 'bar',
+    duplicateBehavior: 'allow',
+    ...options,
+    action: { label, onClick: onUndo },
+    onAutoClose: (id) => {
+      onExpire?.();
+      options.onAutoClose?.(id);
+    },
+  });
+}
+
 function promiseState(state: PromiseToast) {
   return typeof state === 'string' ? { title: state } : state;
 }
@@ -409,6 +427,7 @@ export const toast: ShowToast & {
   loading: ShowToast;
   progress: typeof showProgress;
   update: typeof update;
+  undo: typeof undo;
   promise: typeof promise;
   dismiss: typeof dismiss;
   dismissAll: () => void;
@@ -435,6 +454,7 @@ export const toast: ShowToast & {
       show(title, 'loading', options),
     progress: showProgress,
     update,
+    undo,
     promise,
     dismiss,
     dismissAll: () => dismiss(),

@@ -45,6 +45,7 @@ export type NativeToastOptions = {
   variant: string;
   fitContent: boolean;
   island: boolean;
+  countdown: boolean;
   progress: number;
   progressStyle: string;
   title: string;

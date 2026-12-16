@@ -10,6 +10,7 @@ export type {
   ToastProgressOptions,
   ToastProgressStyle,
   ToastUpdate,
+  UndoOptions,
   ToastAction,
   ToastCloseReason,
   ToastState,

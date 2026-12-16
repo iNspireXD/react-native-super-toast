@@ -175,6 +175,7 @@ export type ToastUpdate = Omit<ToastOptions, 'id'> & {
 export type ToastProgressOptions = ToastOptions & { progress: number };
 
 export type ToastOptions = ToastDefaults & {
+  countdown?: 'bar' | 'ring' | 'text' | false;
   delay?: number;
   priority?: ToastPriority;
   group?: string;
@@ -213,6 +214,12 @@ export type ToastOptions = ToastDefaults & {
   actionButtonTextStyle?: ToastTextStyle;
   cancelButtonStyle?: ToastViewStyle;
   cancelButtonTextStyle?: ToastTextStyle;
+};
+
+export type UndoOptions = Omit<ToastOptions, 'action' | 'progress'> & {
+  label?: string;
+  onUndo: () => void;
+  onExpire?: () => void;
 };
 
 export type PromiseToast =

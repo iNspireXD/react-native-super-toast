@@ -183,7 +183,9 @@ class NativeToastView(
   }
 
   fun updateProgress(progress: Float) {
-    val percent = "${(progress * 100).roundToInt()}%"
+    val percent = if (config.countdown) {
+      "${kotlin.math.ceil(progress * config.durationMs.toDouble() / 1000).toInt()}s"
+    } else "${(progress * 100).roundToInt()}%"
     percentage?.text = percent
     contentDescription = listOfNotNull(config.title, config.description, percent).joinToString(". ")
     if (config.progressStyle == "none") return
