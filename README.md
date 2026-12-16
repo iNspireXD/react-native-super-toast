@@ -634,3 +634,10 @@ Use `expandedContent: { description: 'More details', action, preset: 'default' }
 to let a tap reveal additional content. Tap again to collapse. Stack expansion
 takes precedence on a collapsed deck. The toast keeps its ID and toggling
 the details does not repeat presentation haptics or sound.
+
+### Preview in the example app
+
+Open **Toast playground** at the top of the example app. Choose a title,
+variant, preset, entrance, cue, countdown and haptics. Preview the native
+toast and select the generated TypeScript to copy it. The Interactions section
+also demonstrates hold-to-pause, undo, expanding a receipt and live updates.
