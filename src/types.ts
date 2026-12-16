@@ -211,6 +211,9 @@ export type ToastUpdate = Omit<ToastOptions, 'id'> & {
   title?: string;
   variant?: ToastVariant;
 };
+export type LiveToastOptions = Omit<ToastUpdate, 'duration'> & {
+  title: string;
+};
 export type ToastProgressOptions = ToastOptions & { progress: number };
 
 export type ToastOptions = ToastDefaults & {

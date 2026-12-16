@@ -19,6 +19,7 @@ import type {
   ToastVariant,
   ToastProgressOptions,
   ToastUpdate,
+  LiveToastOptions,
   UndoOptions,
 } from './types';
 
@@ -302,6 +303,16 @@ export function createToastController(
     });
   }
 
+  function live(id: ToastId, options: LiveToastOptions) {
+    const existing = entries.get(String(id));
+    if (existing && !existing.closed) {
+      update(id, { ...options, duration: Infinity });
+      return id;
+    }
+    const { title, variant = 'default', ...rest } = options;
+    return show(title, variant, { ...rest, id, duration: Infinity });
+  }
+
   function showProgress(title: string, options: ToastProgressOptions): ToastId {
     return show(title, 'loading', options);
   }
@@ -464,6 +475,7 @@ export function createToastController(
         show(title, 'loading', options),
       reset,
       dispose,
+      live,
       progress: showProgress,
       update,
       undo,

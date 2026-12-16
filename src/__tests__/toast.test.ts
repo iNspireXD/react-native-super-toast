@@ -473,3 +473,20 @@ it('layers configured variant defaults without changing the host', () => {
   toast('Other');
   expect(lastShown().duration).toBe(4000);
 });
+
+it('updates live activities without losing their previous description', () => {
+  toast.live('ride', {
+    title: 'Departed',
+    description: 'Route 9',
+    progress: 0.1,
+  });
+  toast.live('ride', { title: 'Arriving', progress: 0.9 });
+  expect(lastShown()).toMatchObject({
+    title: 'Arriving',
+    progress: 0.9,
+    description: 'Route 9',
+    duration: 0,
+  });
+  toast.success('Arrived', { id: 'ride' });
+  expect(lastShown().duration).toBe(4000);
+});

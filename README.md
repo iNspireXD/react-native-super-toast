@@ -615,3 +615,9 @@ connection.show('Connected', { variant: 'online' });
 
 Clients share the native host, lifecycle and IDs. Per-call options override the
 variant settings, which override client defaults.
+
+### Live updates
+
+`toast.live('ride', { title: 'Arriving', progress: 0.9 })` creates or updates a
+persistent in-app activity. Reuse the ID for partial updates. End it with
+`toast.success('Arrived', { id: 'ride' })` or `toast.dismiss('ride')`.
