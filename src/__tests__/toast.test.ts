@@ -521,3 +521,16 @@ it('toggles rich content and routes the expanded action', () => {
   emit(id, 'action');
   expect(onClick).toHaveBeenCalledTimes(1);
 });
+
+it('routes one horizontal swipe action and one dismissal', () => {
+  const onSwipeLeft = jest.fn(),
+    onSwipeRight = jest.fn(),
+    onDismiss = jest.fn();
+  const id = toast('Choose', { onSwipeLeft, onSwipeRight, onDismiss });
+  expect(lastShown().swipeDirection).toBe('horizontal');
+  emit(id, 'swipeRight');
+  emit(id, 'swipeLeft');
+  expect(onSwipeRight).toHaveBeenCalledTimes(1);
+  expect(onSwipeLeft).not.toHaveBeenCalled();
+  expect(onDismiss).toHaveBeenCalledTimes(1);
+});

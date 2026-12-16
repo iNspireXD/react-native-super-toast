@@ -641,3 +641,9 @@ Open **Toast playground** at the top of the example app. Choose a title,
 variant, preset, entrance, cue, countdown and haptics. Preview the native
 toast and select the generated TypeScript to copy it. The Interactions section
 also demonstrates hold-to-pause, undo, expanding a receipt and live updates.
+
+Set `onSwipeLeft` or `onSwipeRight` to allow dismissal in both horizontal
+directions. The matching callback runs before `onDismiss`. A cancelled swipe
+springs back and leaves the toast open.
+Pull an expanded stack against its normal dismissal direction to fold it.
+This gesture uses rubber-band resistance and is disabled for two-way swipe actions.

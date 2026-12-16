@@ -335,7 +335,10 @@ export function resolveToast(
       rich?.foreground ??
       colors.textSecondary,
     swipeDirection:
-      config.swipeToDismissDirection ?? toastDefaults.swipeToDismissDirection,
+      options.onSwipeLeft || options.onSwipeRight
+        ? 'horizontal'
+        : (config.swipeToDismissDirection ??
+          toastDefaults.swipeToDismissDirection),
     ...resolveFeedback(variant, config, options, sameVariant),
     enableStacking: config.enableStacking ?? false,
     expandOnPress: config.expandOnPress ?? false,

@@ -586,6 +586,7 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 - (CGFloat)swipeOffset
 {
   CGFloat raw = [self normalizedAxisValue:[_panRecognizer translationInView:self.window]];
+  if ([self.config.swipeDirection isEqual:@"horizontal"]) return raw;
   if (!self.config.rubberBand && raw > 0) return 0;
   if (raw < 0) {
     return raw;

@@ -88,7 +88,7 @@ UIColor *SuperToastColorFromString(NSString *value)
 
 - (BOOL)swipesHorizontally
 {
-  return [self.swipeDirection isEqualToString:@"left"] || [self.swipeDirection isEqualToString:@"right"];
+  return [self.swipeDirection isEqualToString:@"horizontal"] || [self.swipeDirection isEqualToString:@"left"] || [self.swipeDirection isEqualToString:@"right"];
 }
 
 @end

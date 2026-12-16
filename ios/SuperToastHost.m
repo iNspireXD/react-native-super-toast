@@ -79,7 +79,7 @@ static UICubicTimingParameters *SuperToastEaseInOutCubic(void)
 
 static UIViewPropertyAnimator *SuperToastAnimator(
     NSTimeInterval duration,
-    UICubicTimingParameters *timing,
+    id<UITimingCurveProvider> timing,
     void (^animations)(void),
     void (^_Nullable completion)(void))
 {
@@ -962,18 +962,19 @@ static CGRect SuperToastKeyboardFrame;
   [self layout];
 }
 
-- (void)dismissSwipedEntry:(SuperToastEntry *)entry
+- (void)dismissSwipedEntry:(SuperToastEntry *)entry offset:(CGFloat)offset
 {
   entry.dismissing = YES;
   entry.swiping = NO;
   [self cancelTimer:entry];
   SuperToastPlayHaptic(entry.config.dismissHaptic);
-  _eventHandler(entry.config.toastId, @"dismiss");
+  BOOL horizontal = [entry.config.swipeDirection isEqual:@"horizontal"];
+  _eventHandler(entry.config.toastId, horizontal ? (offset > 0 ? @"swipeRight" : @"swipeLeft") : @"dismiss");
 
   UIView *swipeView = entry.swipeView;
   entry.slot.userInteractionEnabled = NO;
   CGFloat distance = entry.config.swipesHorizontally ? _viewController.view.bounds.size.width : 150;
-  CGAffineTransform target = [entry.card transformForSwipeOffset:-distance];
+  CGAffineTransform target = [entry.card transformForSwipeOffset:horizontal && offset > 0 ? distance : -distance];
 
   __weak SuperToastHost *weakSelf = self;
   __weak SuperToastEntry *weakEntry = entry;
@@ -1187,11 +1188,12 @@ static CGRect SuperToastKeyboardFrame;
     return;
   }
   CGFloat distance = entry.config.swipesHorizontally ? _viewController.view.bounds.size.width : 60;
-  BOOL crossed = offset < (entry.config.swipesHorizontally ? -distance * 0.25 : -20);
+  CGFloat travel = [entry.config.swipeDirection isEqual:@"horizontal"] ? -fabs(offset) : offset;
+  BOOL crossed = travel < (entry.config.swipesHorizontally ? -distance * 0.25 : -20);
   if (crossed && !entry.crossedThreshold && entry.config.thresholdHaptic) SuperToastPlayHaptic(@"selection");
   entry.crossedThreshold = crossed;
   entry.swipeView.transform = [view transformForSwipeOffset:offset];
-  entry.swipeView.alpha = MIN(1, MAX(0, 1 + offset / distance));
+  entry.swipeView.alpha = MIN(1, MAX(0, 1 + travel / distance));
 }
 
 - (void)toastView:(SuperToastView *)view didEndSwipeAtOffset:(CGFloat)offset velocity:(CGFloat)velocity
@@ -1203,15 +1205,22 @@ static CGRect SuperToastKeyboardFrame;
   entry.swiping = NO;
 
   CGFloat threshold = entry.config.swipesHorizontally ? -_viewController.view.bounds.size.width * 0.25 : -20;
-  if (offset < threshold || (offset < 0 && velocity < -800)) {
-    [self dismissSwipedEntry:entry];
+  BOOL right = [entry.config.swipeDirection isEqual:@"horizontal"] && offset > 0;
+  CGFloat travel = right ? -offset : offset;
+  CGFloat speed = right ? -velocity : velocity;
+  if (travel < threshold || (travel < 0 && speed < -800)) {
+    [self dismissSwipedEntry:entry offset:offset];
     return;
   }
 
+  // Pull away from the dismiss direction to fold an expanded stack.
+  if (offset > 10 && ![entry.config.swipeDirection isEqual:@"horizontal"]) {
+    [_expandedPositions removeObject:entry.config.position];
+  }
   UIView *swipeView = entry.swipeView;
   entry.swipeAnimator = SuperToastAnimator(
       kSwipeRestoreDuration,
-      SuperToastEaseOutQuart(),
+      [[UISpringTimingParameters alloc] initWithDampingRatio:0.82],
       ^{
         swipeView.transform = CGAffineTransformIdentity;
         swipeView.alpha = 1;

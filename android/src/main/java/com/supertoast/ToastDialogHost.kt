@@ -276,10 +276,11 @@ class ToastDialogHost(
         setWindowPosition(window, y = entry.restingY + translation.roundToInt())
         dp(60f).toFloat()
       }
-      val beyond = offsetPx < if (entry.view.swipesHorizontally) -distance * 0.25f else -dp(20f).toFloat()
+      val travel = if (entry.config.swipeDirection == "horizontal") -kotlin.math.abs(offsetPx) else offsetPx
+      val beyond = travel < if (entry.view.swipesHorizontally) -distance * 0.25f else -dp(20f).toFloat()
       if (beyond && !crossed && entry.config.thresholdHaptic) entry.view.playToastHaptic("selection")
       crossed = beyond
-      entry.container.alpha = (1f + offsetPx / distance).coerceIn(0f, 1f)
+      entry.container.alpha = (1f + travel / distance).coerceIn(0f, 1f)
     }
 
     override fun onSwipeEnd(offsetPx: Float, velocity: Float) {
@@ -290,9 +291,20 @@ class ToastDialogHost(
       } else {
         -dp(20f).toFloat()
       }
-      if (offsetPx < threshold || (offsetPx < 0 && velocity < -dp(800f))) {
-        dismissEntry(entry, "dismiss")
+      val horizontal = entry.config.swipeDirection == "horizontal"
+      val right = horizontal && offsetPx > 0f
+      val travel = if (right) -offsetPx else offsetPx
+      val speed = if (right) -velocity else velocity
+      if (travel < threshold || (travel < 0 && speed < -dp(800f))) {
+        dismissEntry(entry, when {
+          right -> "swipeRight"
+          horizontal -> "swipeLeft"
+          else -> "dismiss"
+        })
       } else {
+        if (!horizontal && offsetPx > dp(10f) && expandedPositions.remove(entry.config.position)) {
+          layoutIfPossible()
+        }
         restoreSwipe(entry)
       }
     }
@@ -305,7 +317,7 @@ class ToastDialogHost(
     val startAlpha = entry.container.alpha
     val targetY = entry.restingY
 
-    animate(entry, SWIPE_RESTORE_MS, easeOutQuart, targetY) { fraction ->
+    animate(entry, SWIPE_RESTORE_MS, android.view.animation.OvershootInterpolator(0.9f), targetY) { fraction ->
       setWindowPosition(
         window,
         x = lerp(startX, 0, fraction),
@@ -452,7 +464,7 @@ class ToastDialogHost(
     entry.dismissing = true
     entry.swiping = false
     cancelTimer(entry)
-    if (eventType == "dismiss" || eventType == "cancel") {
+    if (eventType == "dismiss" || eventType == "cancel" || eventType?.startsWith("swipe") == true) {
       entry.view.playToastHaptic(entry.config.dismissHaptic)
     }
     eventType?.let { emitEvent(entry.config.id, it) }

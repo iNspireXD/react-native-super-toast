@@ -75,7 +75,7 @@ class NativeToastView(
   private var wiggleAnimator: ValueAnimator? = null
 
   val swipesHorizontally: Boolean
-    get() = config.swipeDirection == "left" || config.swipeDirection == "right"
+    get() = config.swipeDirection == "horizontal" || config.swipeDirection == "left" || config.swipeDirection == "right"
 
   fun swipeTranslation(offsetPx: Float): Float {
     val screenTranslation =
@@ -603,7 +603,7 @@ class NativeToastView(
     } else {
       axisOffset
     }
-    if (raw < 0f) return raw
+    if (raw < 0f || config.swipeDirection == "horizontal") return raw
     if (!config.rubberBand) return 0f
 
     // Elastic resistance away from the dismiss direction.

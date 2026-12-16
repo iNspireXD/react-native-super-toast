@@ -358,11 +358,15 @@ export function createToastController(
     const options = content(entry);
     publish(entry, { type: 'close', reason });
     options.onClose?.({ id, reason });
+    if (reason === 'swipeLeft') options.onSwipeLeft?.();
+    if (reason === 'swipeRight') options.onSwipeRight?.();
     if (reason === 'action') options.action?.onClick();
     if (reason === 'cancel') options.cancel?.onClick();
     if (reason === 'autoClose') options.onAutoClose?.(id);
     if (
       reason === 'cancel' ||
+      reason === 'swipeLeft' ||
+      reason === 'swipeRight' ||
       reason === 'dismiss' ||
       reason === 'programmatic'
     )

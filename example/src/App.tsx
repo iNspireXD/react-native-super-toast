@@ -856,6 +856,15 @@ function useDemoSections(iconColor: string): DemoSection[] {
         title: 'INTERACTIONS',
         demos: [
           {
+            label: 'Swipe left or right',
+            run: () =>
+              toast('← Archive      ·      Save →', {
+                duration: 8000,
+                onSwipeLeft: () => toast('Archived'),
+                onSwipeRight: () => toast.success('Saved'),
+              }),
+          },
+          {
             label: 'Undo with countdown',
             run: () =>
               toast.undo('Message archived', {

@@ -183,6 +183,8 @@ export type ToastQueueOptions = {
 };
 
 export type ToastCloseReason =
+  | 'swipeLeft'
+  | 'swipeRight'
   | 'action'
   | 'cancel'
   | 'dismiss'
@@ -256,6 +258,8 @@ export type ToastOptions = ToastDefaults & {
   onAutoClose?: (id: ToastId) => void;
   onPress?: () => void;
   onLongPress?: () => void;
+  onSwipeLeft?: () => void;
+  onSwipeRight?: () => void;
   /** Tapping the body toggles these details. */
   expandedContent?: {
     description: string;
