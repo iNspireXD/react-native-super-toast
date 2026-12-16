@@ -534,3 +534,12 @@ Assign `group` to related cards and call `toast.dismissGroup(group)` or
 `toast.dismissAll()`. `toast.subscribe(listener)` returns an unsubscribe
 function. The per-toast `onClose({ id, reason })` fires once, including when a
 card is removed by overflow.
+
+### Delays and queues
+
+Use `delay: 300` to schedule a toast. Dismissing its ID cancels presentation.
+Enable `<ToastHost visibleToasts={2} queue={{ enabled: true, maxSize: 10 }} />`
+to queue excess cards separately per position. Waiting cards use `priority`
+(`high`, `normal`, `low`) then arrival order. The default overflow policy is
+`drop-oldest`, with `drop-newest` available. `maxAge` skips stale queued cards
+when draining and `minInterval` spaces presentations in milliseconds.

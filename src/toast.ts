@@ -1,7 +1,12 @@
 import { backend } from './backend';
 import type { ToastEvent } from './backendTypes';
 import { clampProgress } from './presets';
-import { duplicatePolicy, resolveToast } from './resolve';
+import {
+  duplicatePolicy,
+  resolveToast,
+  queueSettings,
+  resolvePosition,
+} from './resolve';
 import type {
   PromiseOptions,
   ToastId,
@@ -9,6 +14,7 @@ import type {
   ToastLifecycleEvent,
   ToastCloseReason,
   ToastOptions,
+  ToastPosition,
   ToastVariant,
   ToastProgressOptions,
   ToastUpdate,
@@ -19,6 +25,11 @@ type Entry = {
   title: string;
   identity?: string;
   pending?: symbol;
+  status?: ToastState['status'];
+  position?: ToastPosition;
+  wake?: ReturnType<typeof setTimeout>;
+  shownAt?: number;
+  queuedAt?: number;
   paused?: boolean;
   lastShown: number;
   count: number;
@@ -44,6 +55,7 @@ function snapshot(entry: Entry): ToastState {
     progress: options.progress,
     group: options.group,
     paused,
+    status: entry.status ?? 'visible',
   };
 }
 
@@ -91,10 +103,87 @@ function allocateId() {
   return nextId++;
 }
 
-function render(entry: Entry, quiet = false) {
+const ranks = { low: 0, normal: 1, high: 2 };
+const lastPresentation = new Map<ToastPosition, number>();
+
+function waiting(position: ToastPosition) {
+  return [...entries.values()].filter(
+    (e) => e.status === 'queued' && !e.closed && e.position === position
+  );
+}
+
+function drain(position: ToastPosition) {
+  const { queue, limit } = queueSettings();
+  const pending = waiting(position);
+  const now = Date.now();
+  for (const e of pending) {
+    if (queue?.maxAge && now - (e.queuedAt ?? now) >= queue.maxAge)
+      close(e, 'expired');
+  }
+  const sorted = pending
+    .filter((e) => !e.closed)
+    .sort(
+      (a, b) =>
+        ranks[b.options.priority ?? 'normal'] -
+          ranks[a.options.priority ?? 'normal'] ||
+        (a.queuedAt ?? 0) - (b.queuedAt ?? 0)
+    );
+  let available =
+    limit -
+    [...entries.values()].filter(
+      (e) => !e.closed && e.status === 'visible' && e.position === position
+    ).length;
+  for (const e of sorted) {
+    if (available <= 0) break;
+    const wait =
+      (lastPresentation.get(position) ?? -Infinity) +
+      (queue?.minInterval ?? 0) -
+      now;
+    if (wait > 0) {
+      clearTimeout(e.wake);
+      e.wake = setTimeout(() => drain(position), wait);
+      break;
+    }
+    available--;
+    render(e, false, true);
+  }
+}
+
+function render(entry: Entry, quiet = false, ready = false) {
   const key = String(entry.id);
   const previous = entries.get(key);
-  const sameVariant = previous?.variant === entry.variant && !previous.closed;
+  const visible = previous?.status === 'visible' && !previous.closed;
+  const position = resolvePosition(entry.options);
+  entry.position = position;
+  clearTimeout(previous?.wake);
+  if (previous?.paused && !previous.closed) entry.paused = true;
+  entries.set(key, entry);
+  const { queue } = queueSettings();
+  if (!ready && !visible) {
+    const delay = entry.options.delay ?? 0;
+    if (delay > 0 && !previous?.status) {
+      entry.status = 'delayed';
+      entry.wake = setTimeout(() => {
+        if (!entry.closed && entries.get(key) === entry) render(entry);
+      }, delay);
+      return entry.id;
+    }
+    if (queue?.enabled) {
+      entry.status = 'queued';
+      entry.queuedAt ??= Date.now();
+      drain(position);
+      const pending = waiting(position);
+      if (pending.length > Math.max(0, queue.maxSize ?? 10)) {
+        const victim = queue.overflow === 'drop-newest' ? entry : pending[0]!;
+        if (victim.status === 'queued') close(victim, 'overflow');
+      }
+      return entry.id;
+    }
+  }
+  entry.status = 'visible';
+  entry.shownAt = visible ? previous.shownAt : Date.now();
+  if (!visible && queue?.enabled) lastPresentation.set(position, Date.now());
+  const sameVariant = visible && previous.variant === entry.variant;
   const title =
     entry.count > 1 ? `${entry.title} ×${entry.count}` : entry.title;
   const resolved = resolveToast(
@@ -108,10 +197,12 @@ function render(entry: Entry, quiet = false) {
     resolved.haptic = 'none';
     resolved.iconAnimationDurationMs = 0;
   }
-  if (previous?.paused && !previous.closed) entry.paused = true;
-  entries.set(key, entry);
+
   backend.show(resolved);
-  publish(entry, { type: previous && !previous.closed ? 'update' : 'show' });
+  if (!visible && entry.paused) backend.setPaused(key, true);
+  publish(entry, { type: visible ? 'update' : 'show' });
+  if (visible && previous.position && previous.position !== position)
+    drain(previous.position);
   return entry.id;
 }
 
@@ -174,7 +265,7 @@ function update(id: ToastId, patch: ToastUpdate): ToastId | undefined {
   ) {
     const progress = clampProgress(changes.progress);
     entry.options = { ...entry.options, progress };
-    backend.setProgress(key, progress);
+    if (entry.status === 'visible') backend.setProgress(key, progress);
     publish(entry, { type: 'update' });
     return entry.id;
   }
@@ -204,6 +295,12 @@ function showProgress(title: string, options: ToastProgressOptions): ToastId {
 function close(entry: Entry, reason: ToastCloseReason) {
   if (entry.closed) return;
   entry.closed = true;
+  clearTimeout(entry.wake);
+  if (entry.status !== 'visible') entries.delete(String(entry.id));
+  if (entry.position && queueSettings().queue?.enabled) {
+    const position = entry.position;
+    Promise.resolve().then(() => drain(position));
+  }
   const { options, id } = entry;
   publish(entry, { type: 'close', reason });
   options.onClose?.({ id, reason });

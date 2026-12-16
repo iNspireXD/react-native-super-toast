@@ -38,7 +38,17 @@ export function setToastHostConfig(config: ToastHostProps): void {
   toastHostConfig = config;
 }
 
-function resolvePosition(options: ToastOptions): ToastPosition {
+export function queueSettings() {
+  return {
+    queue: toastHostConfig.queue,
+    limit: Math.max(
+      1,
+      toastHostConfig.visibleToasts ?? toastDefaults.visibleToasts
+    ),
+  };
+}
+
+export function resolvePosition(options: ToastOptions): ToastPosition {
   const preset = presets[options.preset ?? toastHostConfig.preset ?? 'default'];
   return (
     options.position ??

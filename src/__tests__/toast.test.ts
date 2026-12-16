@@ -362,3 +362,27 @@ it('observes one close per ID and controls grouped toasts independently', () => 
   expect(toast.isActive(id)).toBe(false);
   expect(events).toEqual(['show', 'pause', 'resume', 'programmatic']);
 });
+
+it('orders waiting toasts by priority and cancels delayed presentations', async () => {
+  jest.useFakeTimers();
+  try {
+    setToastHostConfig({
+      visibleToasts: 1,
+      queue: { enabled: true, maxSize: 2 },
+    });
+    const id = toast('First');
+    const delayed = toast('Later', { delay: 100 });
+    toast.dismiss(delayed);
+    toast('Low', { priority: 'low' });
+    const urgent = toast('Urgent', { priority: 'high' });
+    expect(toast.getState(urgent)?.status).toBe('queued');
+    toast.dismiss(id);
+    await Promise.resolve();
+    expect(lastShown().title).toBe('Urgent');
+    toast.dismissAll();
+    jest.advanceTimersByTime(200);
+    expect(mockNative.show).toHaveBeenCalledTimes(2);
+  } finally {
+    jest.useRealTimers();
+  }
+});

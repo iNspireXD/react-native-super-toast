@@ -12,6 +12,8 @@ export type {
   ToastAction,
   ToastCloseReason,
   ToastState,
+  ToastPriority,
+  ToastQueueOptions,
   ToastLifecycleEvent,
   ToastFontIcon,
   ToastHaptic,

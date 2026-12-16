@@ -134,12 +134,23 @@ type ToastDefaults = {
   progressStyle?: ToastProgressStyle;
 };
 
+export type ToastPriority = 'low' | 'normal' | 'high';
+export type ToastQueueOptions = {
+  enabled: boolean;
+  maxSize?: number;
+  overflow?: 'drop-oldest' | 'drop-newest';
+  maxAge?: number;
+  minInterval?: number;
+};
+
 export type ToastCloseReason =
   | 'action'
   | 'cancel'
   | 'dismiss'
   | 'autoClose'
   | 'programmatic'
+  | 'overflow'
+  | 'expired'
   | 'removed';
 export type ToastState = {
   id: ToastId;
@@ -149,6 +160,7 @@ export type ToastState = {
   progress?: number;
   group?: string;
   paused: boolean;
+  status: 'delayed' | 'queued' | 'visible';
 };
 export type ToastLifecycleEvent = ToastState &
   (
@@ -163,6 +175,8 @@ export type ToastUpdate = Omit<ToastOptions, 'id'> & {
 export type ToastProgressOptions = ToastOptions & { progress: number };
 
 export type ToastOptions = ToastDefaults & {
+  delay?: number;
+  priority?: ToastPriority;
   group?: string;
   onClose?: (event: { id: ToastId; reason: ToastCloseReason }) => void;
   dedupeKey?: string;
@@ -218,6 +232,7 @@ export type ToastHostToastOptions = {
 } & Partial<Record<ToastVariant, ToastViewStyle>>;
 
 export type ToastHostProps = ToastDefaults & {
+  queue?: ToastQueueOptions;
   /** Defaults to 'top-center'. */
   position?: ToastPosition;
   /** Defaults to 'system'. */
