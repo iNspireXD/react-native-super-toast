@@ -223,7 +223,7 @@ toast('Message archived', { preset: 'snackbar', action: { label: 'Undo', onClick
 | `banner` | Wide card with smaller corners |
 | `snackbar` | Dark card at the bottom unless a position is configured |
 | `minimal` | Content-sized card with narrow margins and small corners |
-| `glass` | Native material with a fine border and translucent fallback |
+| `glass` | Liquid Glass on iOS 26+ with native blur and translucent fallbacks |
 
 Explicit styles take precedence. On portrait iPhones with a tall top safe area,
 the foremost top-center island expands around the camera area. A custom top
@@ -343,10 +343,33 @@ card independently of icon drawing. Leaving animation unset keeps preset motion.
 
 ### Native materials
 
-The glass preset or `appearance={{ background: 'blur', blurIntensity: 60 }}`
-uses an iOS material or Android 12+ window blur when available. Intensity ranges
-from 0 to 100. Android falls back to a translucent surface when unavailable.
-iOS Reduce Transparency uses an opaque surface. Islands keep a solid shell.
+Use `preset: 'glass'` for regular Liquid Glass on iOS 26+ when built with
+the iOS 26 SDK or later. To customize the material on any non-island preset,
+set `appearance` on the toast or `ToastHost`.
+
+```tsx
+toast.success('Changes saved', {
+  preset: 'glass',
+  richColors: true,
+  appearance: {
+    background: 'liquidGlass',
+    glassStyle: 'regular',
+    interactive: true,
+  },
+});
+```
+
+Choose `'regular'` for readability or `'clear'` for more transparency.
+On Liquid Glass, `richColors` tints the surface using the variant icon color.
+Set `interactive: true` to enable native touch feedback. Both options default
+to off. In the example playground, select **glass** to compare materials.
+
+Older iOS versions and SDKs use system blur. Android uses window blur on
+Android 12+ when available and a translucent surface otherwise. Use
+`appearance: { background: 'blur', blurIntensity: 60 }` to select blur
+even on iOS 26. Intensity controls blur strength up to 100. Zero disables
+both effects. Reduce Transparency on iOS forces an opaque background,
+and island toasts always keep their solid shell.
 
 ### Optional audio
 

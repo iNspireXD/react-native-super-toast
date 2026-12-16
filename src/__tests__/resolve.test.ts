@@ -281,3 +281,57 @@ it('keeps audio opt-in, variant-aware and quiet on updates', () => {
   expect(resolveToast('1', 'Hi', 'success', {}, true).sound).toBe('');
   expect(resolveToast('1', 'Hi', 'success', { sound: false }).sound).toBe('');
 });
+
+it('requests regular Liquid Glass with a blur fallback for the glass preset', () => {
+  expect(
+    resolveToast('1', 'Saved', 'success', { preset: 'glass' })
+  ).toMatchObject({
+    glassStyle: 'regular',
+    glassInteractive: false,
+    glassTinted: false,
+    blurIntensity: 60,
+  });
+});
+
+it('merges host glass settings with toast overrides and rich colors', () => {
+  setToastHostConfig({
+    appearance: { background: 'liquidGlass', interactive: true },
+  });
+  expect(
+    resolveToast('1', 'Saved', 'success', {
+      appearance: { glassStyle: 'clear' },
+      richColors: true,
+    })
+  ).toMatchObject({
+    glassStyle: 'clear',
+    glassInteractive: true,
+    glassTinted: true,
+  });
+});
+
+it('respects explicit blur, solid surfaces, zero intensity and island overrides', () => {
+  setToastHostConfig({
+    preset: 'glass',
+    appearance: { interactive: true, background: 'liquidGlass' },
+  });
+  expect(
+    resolveToast('1', 'Saved', 'info', {
+      appearance: { background: 'blur' },
+    })
+  ).toMatchObject({
+    glassStyle: 'none',
+    glassInteractive: false,
+    blurIntensity: 60,
+  });
+  for (const options of [
+    { appearance: { background: 'solid' } },
+    { appearance: { blurIntensity: 0 } },
+    { preset: 'island' },
+  ] as const) {
+    expect(resolveToast('1', 'Saved', 'info', options)).toMatchObject({
+      glassStyle: 'none',
+      glassInteractive: false,
+      blurIntensity: 0,
+    });
+  }
+});

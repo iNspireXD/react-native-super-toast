@@ -48,6 +48,9 @@ export type NativeToastOptions = {
   sound: string;
   darkMaterial: boolean;
   blurIntensity: number;
+  glassStyle: string;
+  glassInteractive: boolean;
+  glassTinted: boolean;
   motionMs: number;
   exitMotion: string;
   enterMotion: string;

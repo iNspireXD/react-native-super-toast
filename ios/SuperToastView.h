@@ -24,6 +24,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface SuperToastView : UIView
 
 @property (nonatomic, strong, readonly) SuperToastConfig *config;
+@property (nonatomic, readonly) BOOL usesLiquidGlass;
 
 - (instancetype)initWithConfig:(SuperToastConfig *)config delegate:(id<SuperToastViewDelegate>)delegate;
 

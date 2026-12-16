@@ -59,6 +59,9 @@ FOUNDATION_EXTERN UIColor *_Nullable SuperToastColorFromString(NSString *_Nullab
 @property (nonatomic, copy) NSString *sound;
 @property (nonatomic) BOOL darkMaterial;
 @property (nonatomic) CGFloat blurIntensity;
+@property (nonatomic, copy) NSString *glassStyle;
+@property (nonatomic) BOOL glassInteractive;
+@property (nonatomic) BOOL glassTinted;
 @property (nonatomic) CGFloat motionMs;
 @property (nonatomic, copy) NSString *exitMotion;
 @property (nonatomic, copy) NSString *enterMotion;

@@ -84,6 +84,9 @@ static SuperToastConfig *SuperToastConfigFrom(NativeToastOptions &options)
   config.sound = options.sound() ?: @"";
   config.darkMaterial = options.darkMaterial();
   config.blurIntensity = options.blurIntensity();
+  config.glassStyle = options.glassStyle() ?: @"none";
+  config.glassInteractive = options.glassInteractive();
+  config.glassTinted = options.glassTinted();
   config.motionMs = options.motionMs();
   config.exitMotion = options.exitMotion() ?: @"";
   config.enterMotion = options.enterMotion() ?: @"";

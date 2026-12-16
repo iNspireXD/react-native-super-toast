@@ -209,6 +209,11 @@ function Playground() {
     'success' | 'info' | 'error' | 'warning'
   >('success');
   const [preset, setPreset] = useState<ToastPreset>('island');
+  const [material, setMaterial] = useState<'regular' | 'clear' | 'blur'>(
+    'regular'
+  );
+  const [interactive, setInteractive] = useState(false);
+  const [tinted, setTinted] = useState(false);
   const [motion, setMotion] = useState<ToastMotion>('spring');
   const [cue, setCue] = useState<'off' | 'chime' | 'pop' | 'alert' | 'error'>(
     'off'
@@ -219,6 +224,17 @@ function Playground() {
   const [haptic, setHaptic] = useState(false);
   const options: ToastOptions = {
     preset,
+    ...(preset === 'glass' && {
+      appearance:
+        material === 'blur'
+          ? { background: 'blur' as const }
+          : {
+              background: 'liquidGlass' as const,
+              glassStyle: material,
+              interactive,
+            },
+      richColors: tinted,
+    }),
     animation: { enter: motion, exit: 'fade', duration: 400 },
     ...(cue === 'off' ? {} : { sound: cue }),
     ...(countdown === 'off' ? {} : { countdown }),
@@ -262,6 +278,28 @@ function Playground() {
             value={preset}
             onChange={setPreset}
           />
+          {preset === 'glass' && (
+            <>
+              <SettingChoice
+                label="Material (Liquid Glass on iOS 26+)"
+                values={['regular', 'clear', 'blur'] as const}
+                value={material}
+                onChange={setMaterial}
+              />
+              {material !== 'blur' && (
+                <SettingToggle
+                  label="Interactive glass"
+                  value={interactive}
+                  onChange={setInteractive}
+                />
+              )}
+              <SettingToggle
+                label="Variant tint"
+                value={tinted}
+                onChange={setTinted}
+              />
+            </>
+          )}
           <SettingChoice
             label="Entrance"
             values={

@@ -128,27 +128,13 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
       self.layer.shadowOpacity = 0;
     } else {
       SuperToastApplyBoxStyle(_contentView, config.style);
-      if (config.blurIntensity > 0) {
-        if (UIAccessibilityIsReduceTransparencyEnabled()) {
-          _contentView.backgroundColor = [config.style.backgroundColor colorWithAlphaComponent:1];
-        } else {
-          UIBlurEffectStyle material = config.blurIntensity > 70 ? UIBlurEffectStyleSystemThickMaterial :
-              config.blurIntensity < 35 ? UIBlurEffectStyleSystemThinMaterial : UIBlurEffectStyleSystemMaterial;
-          UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:material]];
-          blur.overrideUserInterfaceStyle = config.darkMaterial ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
-          blur.userInteractionEnabled = NO;
-          _contentView.clipsToBounds = YES;
-          _contentView.backgroundColor = UIColor.clearColor;
-          blur.contentView.backgroundColor = [config.style.backgroundColor colorWithAlphaComponent:0.32];
-          [_contentView addSubview:blur];
-          SuperToastPin(blur, _contentView, UIEdgeInsetsZero);
-        }
-      }
       if ([config.progressStyle isEqualToString:@"border"] && config.progress >= 0) {
         _contentView.layer.cornerCurve = kCACornerCurveCircular;
       }
     }
-    [self addSubview:_contentView];
+    UIView *surface = [self materialSurface];
+    [surface addSubview:_contentView];
+    // Pin across the effect's contentView so intrinsic card sizing still drives the host.
     SuperToastPin(_contentView, self, UIEdgeInsetsZero);
 
     [self buildContent];
@@ -169,6 +155,52 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
     _panRecognizer.delegate = self;
     [self addGestureRecognizer:_panRecognizer];
   }
+  return self;
+}
+
+- (UIView *)materialSurface
+{
+  SuperToastConfig *config = self.config;
+  if (config.island || config.blurIntensity <= 0) return self;
+  if (UIAccessibilityIsReduceTransparencyEnabled()) {
+    _contentView.backgroundColor = [config.style.backgroundColor colorWithAlphaComponent:1];
+    return self;
+  }
+
+  UIUserInterfaceStyle scheme = config.darkMaterial ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000 && !TARGET_OS_VISION
+  if (@available(iOS 26.0, *)) {
+    if (![config.glassStyle isEqualToString:@"none"]) {
+      UIGlassEffectStyle style = [config.glassStyle isEqualToString:@"clear"]
+          ? UIGlassEffectStyleClear : UIGlassEffectStyleRegular;
+      UIGlassEffect *glass = [UIGlassEffect effectWithStyle:style];
+      glass.interactive = config.glassInteractive;
+      if (config.glassTinted) glass.tintColor = [config.iconColor colorWithAlphaComponent:0.18];
+
+      UIVisualEffectView *surface = [[UIVisualEffectView alloc] initWithEffect:glass];
+      surface.overrideUserInterfaceStyle = scheme;
+      surface.cornerConfiguration = [UICornerConfiguration configurationWithUniformRadius:
+          [UICornerRadius fixedRadius:config.style.borderRadius]];
+      _contentView.backgroundColor = UIColor.clearColor;
+      self.layer.shadowOpacity = 0;
+      _usesLiquidGlass = YES;
+      [self addSubview:surface];
+      SuperToastPin(surface, self, UIEdgeInsetsZero);
+      return surface.contentView;
+    }
+  }
+#endif
+
+  UIBlurEffectStyle material = config.blurIntensity > 70 ? UIBlurEffectStyleSystemThickMaterial :
+      config.blurIntensity < 35 ? UIBlurEffectStyleSystemThinMaterial : UIBlurEffectStyleSystemMaterial;
+  UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:material]];
+  blur.overrideUserInterfaceStyle = scheme;
+  blur.userInteractionEnabled = NO;
+  _contentView.clipsToBounds = YES;
+  _contentView.backgroundColor = UIColor.clearColor;
+  blur.contentView.backgroundColor = [config.style.backgroundColor colorWithAlphaComponent:0.32];
+  [_contentView addSubview:blur];
+  SuperToastPin(blur, _contentView, UIEdgeInsetsZero);
   return self;
 }
 
