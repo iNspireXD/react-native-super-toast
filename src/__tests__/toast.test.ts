@@ -534,3 +534,41 @@ it('routes one horizontal swipe action and one dismissal', () => {
   expect(onSwipeLeft).not.toHaveBeenCalled();
   expect(onDismiss).toHaveBeenCalledTimes(1);
 });
+
+it('preserves the scheduled presentation time through partial edits', () => {
+  jest.useFakeTimers();
+  try {
+    const id = toast('Soon', { delay: 300 });
+    jest.advanceTimersByTime(200);
+    toast.update(id, { title: 'Edited' });
+    expect(mockNative.show).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(100);
+    expect(lastShown().title).toBe('Edited');
+    expect(mockNative.show).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('bounds the queue and expires stale work without firing auto-close', async () => {
+  jest.useFakeTimers();
+  try {
+    setToastHostConfig({
+      visibleToasts: 1,
+      queue: { enabled: true, maxSize: 1, maxAge: 200 },
+    });
+    const id = toast('Visible');
+    const reasons: string[] = [];
+    const onClose = ({ reason }: { reason: string }) => reasons.push(reason);
+    toast('Second', { onClose });
+    toast('Third', { onClose });
+    expect(reasons).toEqual(['overflow']);
+    jest.advanceTimersByTime(250);
+    toast.dismiss(id);
+    await Promise.resolve();
+    expect(reasons).toEqual(['overflow', 'expired']);
+    expect(mockNative.show).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});

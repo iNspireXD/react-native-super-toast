@@ -32,6 +32,7 @@ type Entry = {
   status?: ToastState['status'];
   position?: ToastPosition;
   wake?: ReturnType<typeof setTimeout>;
+  dueAt?: number;
   shownAt?: number;
   queuedAt?: number;
   paused?: boolean;
@@ -101,7 +102,7 @@ export function createToastController(
     const entry = entries.get(String(id));
     if (!entry || entry.closed || Boolean(entry.paused) === paused) return;
     entry.paused = paused;
-    backend.setPaused(String(id), paused);
+    if (entry.status === 'visible') backend.setPaused(String(id), paused);
     publish(entry, { type: paused ? 'pause' : 'resume' });
   }
 
@@ -170,6 +171,7 @@ export function createToastController(
     const key = String(entry.id);
     const previous = entries.get(key);
     const visible = previous?.status === 'visible' && !previous.closed;
+    const previousPosition = previous?.position;
     const position = resolvePosition(content(entry), config);
     entry.position = position;
     clearTimeout(previous?.wake);
@@ -178,11 +180,14 @@ export function createToastController(
     const { queue } = queueSettings(config);
     if (!ready && !visible) {
       const delay = entry.options.delay ?? 0;
-      if (delay > 0 && !previous?.status) {
+      // Patching a delayed toast must not present it or restart its delay.
+      if (!entry.status && delay > 0) entry.dueAt = Date.now() + delay;
+      const remaining = (entry.dueAt ?? 0) - Date.now();
+      if (remaining > 0) {
         entry.status = 'delayed';
         entry.wake = setTimeout(() => {
           if (!entry.closed && entries.get(key) === entry) render(entry);
-        }, delay);
+        }, remaining);
         return entry.id;
       }
       if (queue?.enabled) {
@@ -191,8 +196,11 @@ export function createToastController(
         drain(position);
         const pending = waiting(position);
         if (pending.length > Math.max(0, queue.maxSize ?? 10)) {
-          const victim = queue.overflow === 'drop-newest' ? entry : pending[0]!;
-          if (victim.status === 'queued') close(victim, 'overflow');
+          const victim =
+            queue.overflow === 'drop-newest'
+              ? pending[pending.length - 1]!
+              : pending[0]!;
+          close(victim, 'overflow');
         }
         return entry.id;
       }
@@ -220,8 +228,9 @@ export function createToastController(
     backend.show(resolved);
     if (!visible && entry.paused) backend.setPaused(key, true);
     publish(entry, { type: visible ? 'update' : 'show' });
-    if (visible && previous.position && previous.position !== position)
-      drain(previous.position);
+    if (visible && previousPosition && previousPosition !== position) {
+      drain(previousPosition);
+    }
     return entry.id;
   }
 
@@ -349,7 +358,8 @@ export function createToastController(
     if (entry.closed) return;
     entry.closed = true;
     clearTimeout(entry.wake);
-    if (entry.status !== 'visible') entries.delete(String(entry.id));
+    if (entry.status !== 'visible' && entries.get(String(entry.id)) === entry)
+      entries.delete(String(entry.id));
     if (entry.position && queueSettings(config).queue?.enabled) {
       const position = entry.position;
       Promise.resolve().then(() => drain(position));
@@ -397,6 +407,10 @@ export function createToastController(
   function dismiss(id?: ToastId): ToastId | undefined {
     const targets =
       id === undefined ? [...entries.values()] : [entries.get(String(id))];
+    // Drop ownership before a synchronous backend can emit removal callbacks.
+    for (const entry of targets) {
+      if (entry) entries.delete(String(entry.id));
+    }
     backend.dismiss(id === undefined ? null : String(id));
     for (const entry of targets) if (entry) close(entry, 'programmatic');
     return id;
