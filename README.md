@@ -585,3 +585,10 @@ The glass preset or `appearance={{ background: 'blur', blurIntensity: 60 }}`
 uses an iOS material or Android 12+ window blur when available. Intensity ranges
 from 0 to 100. Android falls back to a translucent surface when unavailable.
 iOS Reduce Transparency uses an opaque surface. Islands keep a solid shell.
+
+### Optional audio
+
+`<ToastHost sounds={{ success: 'chime', error: 'error', info: 'pop', warning: 'alert' }} />`
+enables local cues. Use `sound: false` to mute one toast. For a custom cue use
+`sound: { file: 'received' }` with received.wav in the iOS app bundle and
+Android res/raw. Audio defaults off. Same-variant updates stay quiet.

@@ -14,6 +14,8 @@ Pod::Spec.new do |s|
   s.source       = { :git => "https://github.com/iNspireXD/react-native-super-toast.git", :tag => "#{s.version}" }
 
   s.source_files = "ios/**/*.{h,m,mm,swift,cpp}"
+  s.resources = "android/src/main/res/raw/supertoast_*.wav"
+  s.frameworks = "AudioToolbox"
   s.private_header_files = "ios/**/*.h"
 
   install_modules_dependencies(s)

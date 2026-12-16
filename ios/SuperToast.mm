@@ -81,6 +81,7 @@ static SuperToastConfig *SuperToastConfigFrom(NativeToastOptions &options)
   config.progressStyle = options.progressStyle() ?: @"bar";
   config.fitContent = options.fitContent();
   config.island = options.island();
+  config.sound = options.sound() ?: @"";
   config.darkMaterial = options.darkMaterial();
   config.blurIntensity = options.blurIntensity();
   config.motionMs = options.motionMs();

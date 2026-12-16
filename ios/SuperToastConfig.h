@@ -56,6 +56,7 @@ FOUNDATION_EXTERN UIColor *_Nullable SuperToastColorFromString(NSString *_Nullab
 @property (nonatomic, copy) NSString *variant;
 @property (nonatomic) BOOL fitContent;
 @property (nonatomic) BOOL island;
+@property (nonatomic, copy) NSString *sound;
 @property (nonatomic) BOOL darkMaterial;
 @property (nonatomic) CGFloat blurIntensity;
 @property (nonatomic) CGFloat motionMs;

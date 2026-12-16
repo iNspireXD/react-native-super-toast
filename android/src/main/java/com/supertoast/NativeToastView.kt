@@ -472,6 +472,7 @@ class NativeToastView(
     announceForAccessibility(contentDescription)
     sendAccessibilityEvent(AccessibilityEvent.TYPE_ANNOUNCEMENT)
     playToastHaptic(config.haptic)
+    if (config.sound.isNotBlank()) playToastSound(context, config.sound)
   }
 
   override fun onDetachedFromWindow() {

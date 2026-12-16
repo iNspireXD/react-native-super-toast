@@ -1,4 +1,5 @@
 #import "SuperToastHost.h"
+#import <AudioToolbox/AudioToolbox.h>
 
 #import <React/RCTUtils.h>
 
@@ -484,6 +485,15 @@ static CGRect SuperToastKeyboardFrame;
 {
   SuperToastConfig *config = entry.config;
   SuperToastPlayHaptic(config.haptic);
+  if (config.sound.length > 0) {
+    NSURL *url = [NSBundle.mainBundle URLForResource:config.sound withExtension:@"wav"];
+    SystemSoundID cue;
+    if (url && AudioServicesCreateSystemSoundID((__bridge CFURLRef)url, &cue) == kAudioServicesNoError) {
+      AudioServicesPlaySystemSoundWithCompletion(cue, ^{
+        AudioServicesDisposeSystemSoundID(cue);
+      });
+    }
+  }
 
   if (!UIAccessibilityIsVoiceOverRunning()) {
     return;

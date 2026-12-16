@@ -197,6 +197,7 @@ function render(entry: Entry, quiet = false, ready = false) {
   );
   if (quiet) {
     resolved.haptic = 'none';
+    resolved.sound = '';
     resolved.iconAnimationDurationMs = 0;
   }
 

@@ -273,3 +273,11 @@ it('clamps glass intensity and preserves the solid island', () => {
     resolveToast('1', 'Hello', 'info', { preset: 'island' }).blurIntensity
   ).toBe(0);
 });
+
+it('keeps audio opt-in, variant-aware and quiet on updates', () => {
+  expect(resolveToast('1', 'Hi', 'success', {}).sound).toBe('');
+  setToastHostConfig({ sounds: { success: 'chime' } });
+  expect(resolveToast('1', 'Hi', 'success', {}).sound).toBe('supertoast_chime');
+  expect(resolveToast('1', 'Hi', 'success', {}, true).sound).toBe('');
+  expect(resolveToast('1', 'Hi', 'success', { sound: false }).sound).toBe('');
+});

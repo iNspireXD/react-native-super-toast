@@ -153,7 +153,16 @@ export type ToastAppearance = {
   blurIntensity?: number;
   borderRadius?: number;
 };
+export type ToastSound =
+  | false
+  | 'chime'
+  | 'pop'
+  | 'alert'
+  | 'error'
+  | { file: string };
+
 type ToastDefaults = {
+  sound?: ToastSound;
   appearance?: ToastAppearance;
   animation?: ToastAnimation;
   gestures?: ToastGestures;
@@ -277,6 +286,7 @@ export type ToastHostToastOptions = {
 
 export type ToastHostProps = ToastDefaults & {
   queue?: ToastQueueOptions;
+  sounds?: Partial<Record<ToastVariant, ToastSound>>;
   /** Defaults to 'top-center'. */
   position?: ToastPosition;
   /** Defaults to 'system'. */

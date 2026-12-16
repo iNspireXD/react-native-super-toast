@@ -45,8 +45,15 @@ export function resolveFeedback(
   const animate = !sameVariant && (options.animatedIcons ?? host.animatedIcons);
   const speed =
     options.iconAnimationSpeed ?? host.iconAnimationSpeed ?? 'normal';
+  const sound = options.sound ?? host.sounds?.[variant] ?? host.sound;
   const muted = options.haptic === false;
   return {
+    sound:
+      !sound || sameVariant
+        ? ''
+        : typeof sound === 'string'
+          ? 'supertoast_' + sound
+          : sound.file,
     haptic: resolveHaptic(silentUpdate ? false : haptic, variant),
     actionHaptic: resolveHaptic(!muted && host.haptics?.action, 'action'),
     dismissHaptic: resolveHaptic(!muted && host.haptics?.dismiss, 'dismiss'),

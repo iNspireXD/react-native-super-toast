@@ -861,7 +861,7 @@ class ToastDialogHost(
     val replacements = mutableListOf<Pair<Entry, Entry>>()
     for (entry in entries) {
       // This is the same toast, not a new presentation: no haptics or entrance.
-      val restored = entry.config.copy(haptic = "none", iconAnimationDurationMs = 0L)
+      val restored = entry.config.copy(haptic = "none", sound = "", iconAnimationDurationMs = 0L)
       val replacement = present(activity, restored, entry.restingY)
       if (replacement == null) {
         replacements.forEach { (_, created) ->

@@ -45,6 +45,7 @@ export type NativeToastOptions = {
   variant: string;
   fitContent: boolean;
   island: boolean;
+  sound: string;
   darkMaterial: boolean;
   blurIntensity: number;
   motionMs: number;
