@@ -85,6 +85,7 @@ export interface Spec extends TurboModule {
   show(options: NativeToastOptions): void;
   dismiss(id: string | null): void;
   setProgress(id: string, progress: number): void;
+  setPaused(id: string, paused: boolean): void;
   wiggle(id: string): void;
   readonly onToastEvent: CodegenTypes.EventEmitter<NativeToastEvent>;
 }

@@ -157,6 +157,11 @@ RCT_EXPORT_MODULE(SuperToast)
   [self.host setProgress:progress forToast:toastId];
 }
 
+- (void)setPaused:(NSString *)toastId paused:(BOOL)paused
+{
+  [self.host setPaused:paused forToast:toastId];
+}
+
 - (void)wiggle:(NSString *)toastId
 {
   [self.host wiggle:toastId];

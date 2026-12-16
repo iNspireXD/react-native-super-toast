@@ -50,6 +50,7 @@ class ToastDialogHost(
     var dismissAtUptimeMs = 0L
     var remainingMs = 0L
     var timerPaused = false
+    var manuallyPaused = false
     var dismissing = false
     var swiping = false
     var hasEntered = false
@@ -116,6 +117,12 @@ class ToastDialogHost(
     val entry = activeEntry(id) ?: return
     entry.config = entry.config.copy(progress = progress)
     entry.view.updateProgress(progress)
+  }
+
+  fun setPaused(id: String, paused: Boolean) {
+    val entry = activeEntry(id) ?: return
+    entry.manuallyPaused = paused
+    if (paused) pauseTimer(entry) else if (!entry.swiping) resumeTimer(entry)
   }
 
   fun wiggle(id: String) {
@@ -542,6 +549,7 @@ class ToastDialogHost(
     entry.dismissRunnable = runnable
     entry.dismissAtUptimeMs = SystemClock.uptimeMillis() + delayMs
     mainHandler.postDelayed(runnable, delayMs)
+    if (entry.manuallyPaused) pauseTimer(entry)
   }
 
   private fun pauseTimer(entry: Entry) {
@@ -553,7 +561,7 @@ class ToastDialogHost(
   }
 
   private fun resumeTimer(entry: Entry) {
-    if (!entry.timerPaused) return
+    if (!entry.timerPaused || entry.manuallyPaused) return
     scheduleTimer(entry, max(entry.remainingMs, 1000L))
   }
 

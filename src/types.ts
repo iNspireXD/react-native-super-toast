@@ -134,6 +134,28 @@ type ToastDefaults = {
   progressStyle?: ToastProgressStyle;
 };
 
+export type ToastCloseReason =
+  | 'action'
+  | 'cancel'
+  | 'dismiss'
+  | 'autoClose'
+  | 'programmatic'
+  | 'removed';
+export type ToastState = {
+  id: ToastId;
+  title: string;
+  variant: ToastVariant;
+  count: number;
+  progress?: number;
+  group?: string;
+  paused: boolean;
+};
+export type ToastLifecycleEvent = ToastState &
+  (
+    | { type: 'show' | 'update' | 'pause' | 'resume' | 'press' }
+    | { type: 'close'; reason: ToastCloseReason }
+  );
+
 export type ToastUpdate = Omit<ToastOptions, 'id'> & {
   title?: string;
   variant?: ToastVariant;
@@ -141,6 +163,8 @@ export type ToastUpdate = Omit<ToastOptions, 'id'> & {
 export type ToastProgressOptions = ToastOptions & { progress: number };
 
 export type ToastOptions = ToastDefaults & {
+  group?: string;
+  onClose?: (event: { id: ToastId; reason: ToastCloseReason }) => void;
   dedupeKey?: string;
   /** A fraction from zero to one. */
   progress?: number;

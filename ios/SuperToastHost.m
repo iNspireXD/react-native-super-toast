@@ -256,6 +256,7 @@ static CGRect SuperToastKeyboardFrame;
 @property (nonatomic) CFTimeInterval dismissAt;
 @property (nonatomic) CFTimeInterval remaining;
 @property (nonatomic) BOOL timerPaused;
+@property (nonatomic) BOOL manuallyPaused;
 @property (nonatomic) BOOL dismissing;
 @property (nonatomic) BOOL swiping;
 @property (nonatomic) BOOL hasEntered;
@@ -367,6 +368,17 @@ static CGRect SuperToastKeyboardFrame;
 - (void)setProgress:(CGFloat)progress forToast:(NSString *)toastId
 {
   [[self activeEntryWithId:toastId].card updateProgress:progress];
+}
+
+- (void)setPaused:(BOOL)paused forToast:(NSString *)toastId
+{
+  SuperToastEntry *entry = [self activeEntryWithId:toastId];
+  entry.manuallyPaused = paused;
+  if (paused) {
+    [self pauseTimer:entry];
+  } else if (!entry.swiping) {
+    [self resumeTimer:entry];
+  }
 }
 
 - (void)wiggle:(NSString *)toastId
@@ -1000,6 +1012,7 @@ static CGRect SuperToastKeyboardFrame;
   [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
   entry.timer = timer;
   entry.dismissAt = CACurrentMediaTime() + delay;
+  if (entry.manuallyPaused) [self pauseTimer:entry];
 }
 
 - (void)pauseTimer:(SuperToastEntry *)entry
@@ -1015,7 +1028,7 @@ static CGRect SuperToastKeyboardFrame;
 
 - (void)resumeTimer:(SuperToastEntry *)entry
 {
-  if (!entry.timerPaused) {
+  if (!entry.timerPaused || entry.manuallyPaused) {
     return;
   }
   [self scheduleTimer:entry delay:MAX(entry.remaining, 1)];

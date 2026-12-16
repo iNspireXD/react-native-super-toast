@@ -5,6 +5,9 @@ import { duplicatePolicy, resolveToast } from './resolve';
 import type {
   PromiseOptions,
   ToastId,
+  ToastState,
+  ToastLifecycleEvent,
+  ToastCloseReason,
   ToastOptions,
   ToastVariant,
   ToastProgressOptions,
@@ -16,6 +19,7 @@ type Entry = {
   title: string;
   identity?: string;
   pending?: symbol;
+  paused?: boolean;
   lastShown: number;
   count: number;
   variant: ToastVariant;
@@ -26,6 +30,61 @@ type Entry = {
 
 const entries = new Map<string, Entry>();
 let nextId = 1;
+
+type Observer = (event: ToastLifecycleEvent) => void;
+const observers = new Set<Observer>();
+
+function snapshot(entry: Entry): ToastState {
+  const { id, title, variant, count, options, paused = false } = entry;
+  return {
+    id,
+    title,
+    variant,
+    count,
+    progress: options.progress,
+    group: options.group,
+    paused,
+  };
+}
+
+function subscribe(observer: Observer) {
+  observers.add(observer);
+  return () => {
+    observers.delete(observer);
+  };
+}
+
+function publish(
+  entry: Entry,
+  change: Pick<ToastLifecycleEvent, 'type'> & { reason?: ToastCloseReason }
+) {
+  if (!observers.size) return;
+  const event = { ...snapshot(entry), ...change } as ToastLifecycleEvent;
+  for (const observer of observers) observer(event);
+}
+
+function getState(id: ToastId) {
+  const entry = entries.get(String(id));
+  return entry && !entry.closed ? snapshot(entry) : undefined;
+}
+
+function getActive() {
+  return Array.from(entries.values())
+    .filter((e) => !e.closed)
+    .map(snapshot);
+}
+
+function setPaused(id: ToastId, paused: boolean) {
+  const entry = entries.get(String(id));
+  if (!entry || entry.closed || Boolean(entry.paused) === paused) return;
+  entry.paused = paused;
+  backend.setPaused(String(id), paused);
+  publish(entry, { type: paused ? 'pause' : 'resume' });
+}
+
+function dismissGroup(group: string) {
+  for (const item of getActive()) if (item.group === group) dismiss(item.id);
+}
 
 function allocateId() {
   while (entries.has(String(nextId))) nextId++;
@@ -49,8 +108,10 @@ function render(entry: Entry, quiet = false) {
     resolved.haptic = 'none';
     resolved.iconAnimationDurationMs = 0;
   }
+  if (previous?.paused && !previous.closed) entry.paused = true;
   entries.set(key, entry);
   backend.show(resolved);
+  publish(entry, { type: previous && !previous.closed ? 'update' : 'show' });
   return entry.id;
 }
 
@@ -114,6 +175,7 @@ function update(id: ToastId, patch: ToastUpdate): ToastId | undefined {
     const progress = clampProgress(changes.progress);
     entry.options = { ...entry.options, progress };
     backend.setProgress(key, progress);
+    publish(entry, { type: 'update' });
     return entry.id;
   }
   const options = { ...entry.options, ...changes };
@@ -139,56 +201,37 @@ function showProgress(title: string, options: ToastProgressOptions): ToastId {
   return show(title, 'loading', options);
 }
 
-function close(key: string, notify: (entry: Entry) => void): void {
-  const entry = entries.get(key);
-  if (!entry || entry.closed) return;
+function close(entry: Entry, reason: ToastCloseReason) {
+  if (entry.closed) return;
   entry.closed = true;
-  notify(entry);
+  const { options, id } = entry;
+  publish(entry, { type: 'close', reason });
+  options.onClose?.({ id, reason });
+  if (reason === 'action') options.action?.onClick();
+  if (reason === 'cancel') options.cancel?.onClick();
+  if (reason === 'autoClose') options.onAutoClose?.(id);
+  if (reason === 'cancel' || reason === 'dismiss' || reason === 'programmatic')
+    options.onDismiss?.(id);
 }
 
-function handleEvent({ id: key, type }: ToastEvent): void {
+function handleEvent({ id: key, type }: ToastEvent) {
   const entry = entries.get(key);
   if (!entry) return;
-
-  switch (type) {
-    case 'press':
-      entry.options.onPress?.();
-      break;
-    case 'action':
-      close(key, ({ options }) => options.action?.onClick());
-      break;
-    case 'cancel':
-      close(key, ({ id, options }) => {
-        options.cancel?.onClick();
-        options.onDismiss?.(id);
-      });
-      break;
-    case 'dismiss':
-      close(key, ({ id, options }) => options.onDismiss?.(id));
-      break;
-    case 'autoClose':
-      close(key, ({ id, options }) => options.onAutoClose?.(id));
-      break;
-    case 'removed':
-      entries.delete(key);
-      break;
-  }
+  if (type === 'removed') entries.delete(key);
+  if (entry.closed) return;
+  if (type === 'press') {
+    publish(entry, { type });
+    entry.options.onPress?.();
+  } else close(entry, type);
 }
 
 backend.addListener(handleEvent);
 
 function dismiss(id?: ToastId): ToastId | undefined {
-  if (id === undefined) {
-    for (const key of entries.keys()) {
-      close(key, (entry) => entry.options.onDismiss?.(entry.id));
-    }
-    backend.dismiss(null);
-    return undefined;
-  }
-
-  const key = String(id);
-  close(key, (entry) => entry.options.onDismiss?.(entry.id));
-  backend.dismiss(key);
+  const targets =
+    id === undefined ? [...entries.values()] : [entries.get(String(id))];
+  backend.dismiss(id === undefined ? null : String(id));
+  for (const entry of targets) if (entry) close(entry, 'programmatic');
   return id;
 }
 
@@ -236,6 +279,14 @@ export const toast: ShowToast & {
   update: typeof update;
   promise: typeof promise;
   dismiss: typeof dismiss;
+  dismissAll: () => void;
+  dismissGroup: typeof dismissGroup;
+  pause: (id: ToastId) => void;
+  resume: (id: ToastId) => void;
+  isActive: (id: ToastId) => boolean;
+  getState: typeof getState;
+  getActive: typeof getActive;
+  subscribe: typeof subscribe;
   wiggle: (id: ToastId) => void;
 } = Object.assign(
   (title: string, options?: ToastOptions) => show(title, 'default', options),
@@ -254,6 +305,14 @@ export const toast: ShowToast & {
     update,
     promise,
     dismiss,
+    dismissAll: () => dismiss(),
+    dismissGroup,
+    getActive,
+    getState,
+    subscribe,
+    pause: (id: ToastId) => setPaused(id, true),
+    resume: (id: ToastId) => setPaused(id, false),
+    isActive: (id: ToastId) => !!getState(id),
     wiggle: (id: ToastId) => backend.wiggle(String(id)),
   }
 );

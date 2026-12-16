@@ -525,3 +525,12 @@ MIT
 ---
 
 Made by [Aswin Karki](https://github.com/iNspireXD)
+
+### Lifecycle controls
+
+Use `toast.isActive(id)`, `toast.getState(id)`, and `toast.getActive()` to inspect
+open cards. `toast.pause(id)` and `toast.resume(id)` control native timers.
+Assign `group` to related cards and call `toast.dismissGroup(group)` or
+`toast.dismissAll()`. `toast.subscribe(listener)` returns an unsubscribe
+function. The per-toast `onClose({ id, reason })` fires once, including when a
+card is removed by overflow.

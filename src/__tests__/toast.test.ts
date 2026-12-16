@@ -17,6 +17,7 @@ jest.mock('../NativeSuperToast', () => {
       show: jest.fn(),
       dismiss: jest.fn(),
       setProgress: jest.fn(),
+      setPaused: jest.fn(),
       wiggle: jest.fn(),
       onToastEvent: (listener: Listener) => {
         listeners.add(listener);
@@ -344,4 +345,20 @@ it('keeps promise settlement through partial edits and ignores a superseded prom
   toast.error('Cancelled', { id });
   await settlePromises();
   expect(lastShown().title).toBe('Cancelled');
+});
+
+it('observes one close per ID and controls grouped toasts independently', () => {
+  const events: string[] = [];
+  const off = toast.subscribe((e) =>
+    events.push(e.type === 'close' ? e.reason : e.type)
+  );
+  const id = toast('Sync', { group: 'jobs' });
+  toast.pause(id);
+  expect(toast.getState(id)?.paused).toBe(true);
+  toast.resume(id);
+  toast.dismissGroup('jobs');
+  emit(id, 'removed');
+  off();
+  expect(toast.isActive(id)).toBe(false);
+  expect(events).toEqual(['show', 'pause', 'resume', 'programmatic']);
 });
