@@ -35,6 +35,7 @@ type Entry = {
   shownAt?: number;
   queuedAt?: number;
   paused?: boolean;
+  expanded?: boolean;
   lastShown: number;
   count: number;
   variant: ToastVariant;
@@ -64,6 +65,7 @@ export function createToastController(
       progress: options.progress,
       group: options.group,
       paused,
+      expanded: !!entry.expanded,
       status: entry.status ?? 'visible',
     };
   }
@@ -158,11 +160,17 @@ export function createToastController(
     }
   }
 
+  function content(entry: Entry) {
+    return entry.expanded && entry.options.expandedContent
+      ? { ...entry.options, ...entry.options.expandedContent }
+      : entry.options;
+  }
+
   function render(entry: Entry, quiet = false, ready = false) {
     const key = String(entry.id);
     const previous = entries.get(key);
     const visible = previous?.status === 'visible' && !previous.closed;
-    const position = resolvePosition(entry.options, config);
+    const position = resolvePosition(content(entry), config);
     entry.position = position;
     clearTimeout(previous?.wake);
     if (previous?.paused && !previous.closed) entry.paused = true;
@@ -199,7 +207,7 @@ export function createToastController(
       key,
       title,
       entry.variant,
-      entry.options,
+      content(entry),
       sameVariant,
       config
     );
@@ -346,7 +354,8 @@ export function createToastController(
       const position = entry.position;
       Promise.resolve().then(() => drain(position));
     }
-    const { options, id } = entry;
+    const { id } = entry;
+    const options = content(entry);
     publish(entry, { type: 'close', reason });
     options.onClose?.({ id, reason });
     if (reason === 'action') options.action?.onClick();
@@ -370,6 +379,10 @@ export function createToastController(
       return;
     }
     if (type === 'press') {
+      if (entry.options.expandedContent) {
+        entry.expanded = !entry.expanded;
+        render(entry, true);
+      }
       publish(entry, { type });
       entry.options.onPress?.();
     } else close(entry, type);
@@ -440,8 +453,8 @@ export function createToastController(
       if (!entry) return;
       const finish = () => {
         if (!current()) return;
-        const { title: message, ...overrides } = promiseState(state);
-        show(message, variant, { ...options, delay: 0, ...overrides, id });
+        const { title: resultTitle, ...overrides } = promiseState(state);
+        show(resultTitle, variant, { ...options, delay: 0, ...overrides, id });
       };
       const remaining =
         entry.shownAt === undefined

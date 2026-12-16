@@ -504,3 +504,20 @@ it('normalizes an avatar into a round native image', () => {
     cornerRadius: 20,
   });
 });
+
+it('toggles rich content and routes the expanded action', () => {
+  const onClick = jest.fn();
+  const id = toast('Details', {
+    expandedContent: {
+      description: 'Full text',
+      action: { label: 'View', onClick },
+    },
+  });
+  emit(id, 'press');
+  expect(lastShown().description).toBe('Full text');
+  emit(id, 'press');
+  expect(lastShown().description).toBeUndefined();
+  emit(id, 'press');
+  emit(id, 'action');
+  expect(onClick).toHaveBeenCalledTimes(1);
+});

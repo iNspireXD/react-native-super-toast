@@ -199,6 +199,7 @@ export type ToastState = {
   progress?: number;
   group?: string;
   paused: boolean;
+  expanded: boolean;
   status: 'delayed' | 'queued' | 'visible';
 };
 export type ToastLifecycleEvent = ToastState &
@@ -255,6 +256,13 @@ export type ToastOptions = ToastDefaults & {
   onAutoClose?: (id: ToastId) => void;
   onPress?: () => void;
   onLongPress?: () => void;
+  /** Tapping the body toggles these details. */
+  expandedContent?: {
+    description: string;
+    action?: ToastAction;
+    cancel?: ToastAction;
+    preset?: ToastPreset;
+  };
   style?: ToastViewStyle;
   styles?: ToastStyles;
   actionButtonStyle?: ToastViewStyle;

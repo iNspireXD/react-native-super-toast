@@ -627,3 +627,10 @@ persistent in-app activity. Reuse the ID for partial updates. End it with
 `toast.message('Sam', { avatar: { uri: photoUrl }, description: 'Hello' })`
 uses the native image loader and a circular 36-point avatar. Override
 `avatarSize` or add a standard toast action to open the conversation.
+
+### Expandable cards
+
+Use `expandedContent: { description: 'More details', action, preset: 'default' }`
+to let a tap reveal additional content. Tap again to collapse. Stack expansion
+takes precedence on a collapsed deck. The toast keeps its ID and toggling
+the details does not repeat presentation haptics or sound.
