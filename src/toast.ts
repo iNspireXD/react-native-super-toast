@@ -10,6 +10,7 @@ import type {
 
 type Entry = {
   id: ToastId;
+  variant: ToastVariant;
   options: ToastOptions;
   /** Set once the toast has been dismissed, so callbacks fire only once. */
   closed: boolean;
@@ -25,8 +26,10 @@ function show(
 ): ToastId {
   const id = options.id ?? nextId++;
   const key = String(id);
-  entries.set(key, { id, options, closed: false });
-  backend.show(resolveToast(key, title, variant, options));
+  const previous = entries.get(key);
+  const sameVariant = previous?.variant === variant && !previous.closed;
+  entries.set(key, { id, variant, options, closed: false });
+  backend.show(resolveToast(key, title, variant, options, sameVariant));
   return id;
 }
 

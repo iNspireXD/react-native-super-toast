@@ -49,7 +49,7 @@ iOS and Android.
 - Keyboard aware out of the box: bottom and center toasts move above the
   keyboard, with no setup or extra dependency
 - Swipe up or left to dismiss, plus an optional close button
-- Updating a toast in place, `toast.wiggle`, haptics, and image, text, or font
+- Updating a toast in place, `toast.wiggle`, semantic haptics, animated icons, and image, text, or font
   icons
 - Rendered natively on both platforms (dialog windows on Android, an overlay
   `UIWindow` on iOS), with no Reanimated, Gesture Handler, Screens, or SVG
@@ -214,7 +214,9 @@ toast.dismiss(); // dismiss all
 | `closeButton`                                                                              | `boolean`                                     | Shows a close button.                                    |
 | `richColors`                                                                               | `boolean`                                     | Tinted background for variants.                          |
 | `invert`                                                                                   | `boolean`                                     | Uses the opposite theme.                                 |
-| `haptic`                                                                                   | `boolean`                                     | Plays a light haptic when the toast appears.             |
+| `haptic`                                                                                   | `ToastHaptic`                                 | Overrides the host feedback for this toast.              |
+| `animatedIcons`                                                                            | `boolean`                                     | Animate built-in status icons.                          |
+| `iconAnimationSpeed`                                                                       | `ToastIconAnimationSpeed`                       | Override the host icon animation speed.                  |
 | `action`, `cancel`                                                                         | `{ label, onClick }`                          | Buttons below the text.                                  |
 | `onDismiss`, `onAutoClose`                                                                 | `(id) => void`                                | Called when the toast is dismissed or times out.         |
 | `onPress`                                                                                  | `() => void`                                  | Called when the toast is pressed.                        |
@@ -238,6 +240,9 @@ toast.dismiss(); // dismiss all
 | `enableStacking`          | `false`        | Collapses toasts into an overlapping deck.                                              |
 | `expandOnPress`           | `false`        | Expands a collapsed stack when its front toast is pressed.                              |
 | `haptic`                  | `false`        | Default haptic setting.                                                                 |
+| `haptics`                 | `undefined`    | Per-variant, action, and dismissal feedback.                                             |
+| `animatedIcons`           | `false`        | Animate built-in status icons.                                                          |
+| `iconAnimationSpeed`      | `'normal'`     | Speed for animated status icons.                                                        |
 | `icons`                   | —              | Replaces the icon for `success`, `error`, `warning`, `info`, or `loading`.              |
 | `toastOptions`            | —              | Default styles, including per-variant container styles.                                 |
 
@@ -306,6 +311,51 @@ toast('Custom', {
 
 Font families follow React Native's custom font setup. On Android, font files
 linked into `assets/fonts` should use the family name as their file name.
+
+## Haptics and animated icons
+
+Enable both features at the host or on an individual toast. Both default to
+`false`. Rebuild the native app after upgrading because the native options changed.
+
+```tsx
+<ToastHost
+  animatedIcons
+  iconAnimationSpeed="fast"
+  haptic="auto"
+  haptics={{ info: false, action: 'medium', dismiss: 'selection' }}
+/>
+```
+
+```tsx
+toast.success('Payment sent', { iconAnimationSpeed: 'slow' });
+toast.info('Copied', { haptic: 'soft', animatedIcons: false });
+```
+
+With `haptic="auto"`, success, warning, and error use their corresponding
+notification feedback. Plain toasts use selection feedback, info uses a light
+tap, and loading stays silent. A promise plays feedback when it settles.
+
+- `haptic` accepts `false`, `true` (light tap), `'auto'`, `'selection'`, `'light'`,
+  `'medium'`, `'heavy'`, `'soft'`, `'rigid'`, `'success'`, `'warning'`, or `'error'`.
+- A toast's `haptic` overrides the host's per-variant `haptics` entry, which
+  overrides the host's `haptic`. Set `haptic: false` on a toast to mute it entirely.
+- Action and dismissal taps are separately opt-in. With `'auto'`, pressing the
+  action gives a medium tap and swiping, closing, or cancelling gives a selection
+  tap. Timeouts and programmatic dismissals stay silent.
+- Updating the same ID with the same variant skips the icon animation and named
+  haptics. The original `true` setting still taps on every update.
+- Android uses system feedback effects. Some styles feel alike depending on the
+  Android version, hardware, and device settings.
+
+`animatedIcons` traces the circle or triangle, then draws the built-in success,
+error, warning, or info mark with a brief bounce. Set `iconAnimationSpeed` on
+`ToastHost` or a single toast to choose `'fast'` (600 ms), `'normal'` (1,000 ms,
+default), or `'slow'` (1,500 ms). Speed only applies when `animatedIcons` is
+enabled. It leaves the toast entrance and display duration unchanged.
+
+The native loading spinner, custom icons, and
+close button keep their usual behavior. The effect respects iOS Reduce Motion
+and Android's animator duration scale.
 
 ## Icons
 

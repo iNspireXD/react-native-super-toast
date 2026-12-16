@@ -36,9 +36,13 @@ const button = (value?: NativeToastButton): NativeToastButton | undefined =>
     textStyle: text(value.textStyle),
   };
 
-function toNative(options: NativeToastOptions): NativeToastOptions {
+function toNative(
+  options: NativeToastOptions
+): NativeToastOptions & { animatedIcons: boolean } {
   return {
     ...options,
+    // Builds from before speed presets read only this flag during Fast Refresh.
+    animatedIcons: options.iconAnimationDurationMs > 0,
     icon: options.icon && {
       ...options.icon,
       color: nativeColor(options.icon.color),

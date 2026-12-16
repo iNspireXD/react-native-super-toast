@@ -65,7 +65,10 @@ FOUNDATION_EXTERN UIColor *_Nullable SuperToastColorFromString(NSString *_Nullab
 @property (nonatomic) BOOL closeButton;
 @property (nonatomic, strong) UIColor *closeButtonColor;
 @property (nonatomic, copy) NSString *swipeDirection;
-@property (nonatomic) BOOL haptic;
+@property (nonatomic, copy) NSString *haptic;
+@property (nonatomic, copy) NSString *actionHaptic;
+@property (nonatomic, copy) NSString *dismissHaptic;
+@property (nonatomic) NSTimeInterval iconAnimationDuration;
 @property (nonatomic) BOOL enableStacking;
 @property (nonatomic) BOOL expandOnPress;
 @property (nonatomic) NSInteger visibleToasts;

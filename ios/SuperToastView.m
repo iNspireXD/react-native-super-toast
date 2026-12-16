@@ -333,6 +333,7 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 
   if ([SuperToastGlyphView hasGlyph:config.variant] && ![config.variant isEqualToString:@"close"]) {
     SuperToastGlyphView *glyph = [[SuperToastGlyphView alloc] initWithGlyph:config.variant color:config.iconColor];
+    glyph.entranceDuration = config.iconAnimationDuration;
     SuperToastSetSize(glyph, 20, 20);
     return glyph;
   }

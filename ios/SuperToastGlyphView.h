@@ -8,6 +8,8 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @interface SuperToastGlyphView : UIView
 
+@property (nonatomic) NSTimeInterval entranceDuration;
+
 + (BOOL)hasGlyph:(NSString *)glyph;
 
 - (instancetype)initWithGlyph:(NSString *)glyph color:(UIColor *)color;

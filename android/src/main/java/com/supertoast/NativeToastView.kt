@@ -15,7 +15,6 @@ import android.os.Build
 import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -279,7 +278,8 @@ class NativeToastView(
       isIndeterminate = true
       indeterminateTintList = ColorStateList.valueOf(config.iconColor)
     }
-    "success", "error", "warning", "info" -> ToastGlyphView(context, config.variant, config.iconColor)
+    "success", "error", "warning", "info" ->
+      ToastGlyphView(context, config.variant, config.iconColor, config.iconAnimationDurationMs)
     else -> null
   }
 
@@ -359,13 +359,7 @@ class NativeToastView(
     super.onAttachedToWindow()
     announceForAccessibility(contentDescription)
     sendAccessibilityEvent(AccessibilityEvent.TYPE_ANNOUNCEMENT)
-    if (config.haptic) {
-      try {
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-      } catch (_: Throwable) {
-        // Optional haptics must never crash toast rendering.
-      }
-    }
+    playToastHaptic(config.haptic)
   }
 
   override fun onDetachedFromWindow() {

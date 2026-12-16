@@ -7,6 +7,7 @@ import type {
   NativeToastIcon,
   NativeToastOptions,
 } from './NativeSuperToast';
+import { resolveFeedback } from './feedback';
 import { palettes } from './theme';
 import type {
   ToastAction,
@@ -172,7 +173,8 @@ export function resolveToast(
   id: string,
   title: string,
   variant: ToastVariant,
-  options: ToastOptions
+  options: ToastOptions,
+  sameVariant = false
 ): NativeToastOptions {
   const config = toastHostConfig;
   const toastOptions = config.toastOptions ?? {};
@@ -227,7 +229,7 @@ export function resolveToast(
       colors.textSecondary,
     swipeDirection:
       config.swipeToDismissDirection ?? toastDefaults.swipeToDismissDirection,
-    haptic: options.haptic ?? config.haptic ?? false,
+    ...resolveFeedback(variant, config, options, sameVariant),
     enableStacking: config.enableStacking ?? false,
     expandOnPress: config.expandOnPress ?? false,
     visibleToasts: Math.max(

@@ -88,7 +88,10 @@ static SuperToastConfig *SuperToastConfigFrom(NativeToastOptions &options)
   config.closeButton = options.closeButton();
   config.closeButtonColor = SuperToastColorFromString(options.closeButtonColor()) ?: UIColor.darkGrayColor;
   config.swipeDirection = options.swipeDirection() ?: @"up";
-  config.haptic = options.haptic();
+  config.haptic = options.haptic() ?: @"none";
+  config.actionHaptic = options.actionHaptic() ?: @"none";
+  config.dismissHaptic = options.dismissHaptic() ?: @"none";
+  config.iconAnimationDuration = options.iconAnimationDurationMs() / 1000.0;
   config.enableStacking = options.enableStacking();
   config.expandOnPress = options.expandOnPress();
   config.visibleToasts = MAX(1, (NSInteger)round(options.visibleToasts()));

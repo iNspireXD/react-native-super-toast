@@ -10,6 +10,25 @@ export type ToastVariant =
   | 'info'
   | 'loading';
 
+export type ToastIconAnimationSpeed = 'fast' | 'normal' | 'slow';
+
+export type ToastHaptic =
+  | boolean
+  | 'auto'
+  | 'light'
+  | 'medium'
+  | 'heavy'
+  | 'soft'
+  | 'rigid'
+  | 'selection'
+  | 'success'
+  | 'warning'
+  | 'error';
+
+export type ToastHaptics = Partial<
+  Record<ToastVariant | 'action' | 'dismiss', ToastHaptic>
+>;
+
 export type ToastPosition = 'top-center' | 'bottom-center' | 'center';
 
 export type ToastTheme = 'light' | 'dark' | 'system';
@@ -102,8 +121,12 @@ export type ToastOptions = {
   closeButton?: boolean;
   richColors?: boolean;
   invert?: boolean;
-  /** Plays a light haptic when the toast appears or updates. */
-  haptic?: boolean;
+  /** true plays a light tap. 'auto' follows the toast variant. */
+  haptic?: ToastHaptic;
+  /** Animate built-in status icons on appearance and variant changes. */
+  animatedIcons?: boolean;
+  /** Speed of enabled icon animations. Defaults to 'normal'. */
+  iconAnimationSpeed?: ToastIconAnimationSpeed;
   /** Pressing the action calls `onClick` and dismisses the toast. */
   action?: ToastAction;
   /** Pressing cancel calls `onClick`, then `onDismiss`, and dismisses the toast. */
@@ -161,7 +184,13 @@ export type ToastHostProps = {
   enableStacking?: boolean;
   /** Expands a collapsed stack when its front toast is pressed. */
   expandOnPress?: boolean;
-  haptic?: boolean;
+  /** true plays a light tap. 'auto' follows the toast variant. */
+  haptic?: ToastHaptic;
+  /** Animate built-in status icons on appearance and variant changes. */
+  animatedIcons?: boolean;
+  /** Speed of enabled icon animations. Defaults to 'normal'. */
+  iconAnimationSpeed?: ToastIconAnimationSpeed;
+  haptics?: ToastHaptics;
   icons?: Partial<Record<Exclude<ToastVariant, 'default'>, ToastIcon>>;
   toastOptions?: ToastHostToastOptions;
 };

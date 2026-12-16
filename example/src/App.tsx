@@ -24,6 +24,7 @@ import { fontIcon, toast, ToastHost } from 'react-native-super-toast';
 import type {
   ToastHostProps,
   ToastId,
+  ToastIconAnimationSpeed,
   ToastPosition,
   ToastSwipeDirection,
   ToastTheme,
@@ -88,6 +89,8 @@ type DemoSettings = {
   enableStacking: boolean;
   expandOnPress: boolean;
   haptic: boolean;
+  animatedIcons: boolean;
+  iconAnimationSpeed: ToastIconAnimationSpeed;
 };
 
 const DEFAULT_SETTINGS: DemoSettings = {
@@ -105,6 +108,8 @@ const DEFAULT_SETTINGS: DemoSettings = {
   enableStacking: false,
   expandOnPress: false,
   haptic: false,
+  animatedIcons: true,
+  iconAnimationSpeed: 'normal',
 };
 
 const DURATION_MS: Record<DurationOption, number> = {
@@ -687,8 +692,12 @@ function useDemoSections(iconColor: string): DemoSection[] {
               }),
           },
           {
-            label: 'Haptic',
-            run: () => toast.success('Payment sent', { haptic: true }),
+            label: 'Success feedback',
+            run: () =>
+              toast.success('Payment sent', {
+                haptic: 'auto',
+                animatedIcons: true,
+              }),
           },
           {
             label: 'No auto-dismiss',
@@ -1053,7 +1062,20 @@ export default function App() {
                     onChange={(value) => update('closeButton', value)}
                   />
                   <SettingToggle
-                    label="Haptics"
+                    label="Animated icons"
+                    value={settings.animatedIcons}
+                    onChange={(value) => update('animatedIcons', value)}
+                  />
+                  {settings.animatedIcons && (
+                    <SettingChoice
+                      label="Icon speed"
+                      values={['fast', 'normal', 'slow'] as const}
+                      value={settings.iconAnimationSpeed}
+                      onChange={(value) => update('iconAnimationSpeed', value)}
+                    />
+                  )}
+                  <SettingToggle
+                    label="Automatic haptics"
                     value={settings.haptic}
                     onChange={(value) => update('haptic', value)}
                   />
@@ -1208,7 +1230,9 @@ export default function App() {
               closeButton={settings.closeButton}
               enableStacking={settings.enableStacking}
               expandOnPress={settings.expandOnPress}
-              haptic={settings.haptic}
+              haptic={settings.haptic ? 'auto' : false}
+              animatedIcons={settings.animatedIcons}
+              iconAnimationSpeed={settings.iconAnimationSpeed}
             />
           </SafeAreaView>
         </BottomSheetModalProvider>

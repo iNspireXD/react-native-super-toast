@@ -183,3 +183,60 @@ it('forwards wiggle to native', () => {
   toast.wiggle(id);
   expect(mockNative.wiggle).toHaveBeenCalledWith(String(id));
 });
+
+it('plays semantic feedback only when the state changes and preserves boolean taps', () => {
+  const options = { haptic: 'auto', animatedIcons: true } as const;
+  const id = toast.info('Starting', options);
+  expect(lastShown()).toMatchObject({
+    haptic: 'light',
+    iconAnimationDurationMs: 1000,
+  });
+  toast.info('Working', { ...options, id });
+  expect(lastShown()).toMatchObject({
+    haptic: 'none',
+    iconAnimationDurationMs: 0,
+  });
+  toast.info('Working', { haptic: true, id });
+  expect(lastShown().haptic).toBe('light');
+  toast.error('Failed', { ...options, id });
+  expect(lastShown()).toMatchObject({
+    haptic: 'error',
+    iconAnimationDurationMs: 1000,
+  });
+  toast.dismiss(id);
+  toast.error('Failed again', { ...options, id });
+  expect(lastShown()).toMatchObject({
+    haptic: 'error',
+    iconAnimationDurationMs: 1000,
+  });
+});
+
+it('sends the legacy animation flag alongside the resolved native duration', () => {
+  const options = { animatedIcons: true, iconAnimationSpeed: 'fast' } as const;
+  const id = toast.success('Saved', options);
+  expect(lastShown()).toMatchObject({
+    animatedIcons: true,
+    iconAnimationDurationMs: 600,
+  });
+  toast.success('Updated', { ...options, id });
+  expect(lastShown()).toMatchObject({
+    animatedIcons: false,
+    iconAnimationDurationMs: 0,
+  });
+});
+
+it('keeps automatic promise feedback silent until settlement', async () => {
+  toast.promise(Promise.resolve(), {
+    loading: 'Saving',
+    success: 'Saved',
+    error: 'Failed',
+    haptic: 'auto',
+    animatedIcons: true,
+  });
+  expect(lastShown().haptic).toBe('none');
+  await settlePromises();
+  expect(lastShown()).toMatchObject({
+    haptic: 'success',
+    iconAnimationDurationMs: 1000,
+  });
+});

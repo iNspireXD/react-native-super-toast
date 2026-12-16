@@ -113,3 +113,90 @@ it('merges styles from the host, variant, and toast in order', () => {
     },
   });
 });
+
+it('resolves automatic haptics for every variant', () => {
+  setToastHostConfig({ haptic: 'auto' });
+  const variants = [
+    'default',
+    'success',
+    'warning',
+    'error',
+    'info',
+    'loading',
+  ] as const;
+  expect(
+    variants.map((variant) => resolveToast('1', 'Hello', variant, {}).haptic)
+  ).toEqual(['selection', 'success', 'warning', 'error', 'light', 'none']);
+});
+
+it('applies per-toast overrides before variant and host defaults', () => {
+  expect(resolveToast('1', 'Saved', 'success', {})).toMatchObject({
+    haptic: 'none',
+    actionHaptic: 'none',
+    dismissHaptic: 'none',
+    iconAnimationDurationMs: 0,
+  });
+  setToastHostConfig({
+    haptic: 'soft',
+    animatedIcons: true,
+    haptics: {
+      success: 'rigid',
+      error: false,
+      action: 'auto',
+      dismiss: 'auto',
+    },
+  });
+  expect(resolveToast('1', 'Saved', 'success', {})).toMatchObject({
+    haptic: 'rigid',
+    actionHaptic: 'medium',
+    dismissHaptic: 'selection',
+    iconAnimationDurationMs: 1000,
+  });
+  expect(resolveToast('1', 'Oops', 'error', {}).haptic).toBe('none');
+  expect(resolveToast('1', 'Hello', 'info', {}).haptic).toBe('soft');
+  expect(
+    resolveToast('1', 'Saved', 'success', { haptic: 'heavy' }).haptic
+  ).toBe('heavy');
+  expect(
+    resolveToast('1', 'Saved', 'success', {
+      haptic: false,
+      animatedIcons: false,
+    })
+  ).toMatchObject({
+    haptic: 'none',
+    actionHaptic: 'none',
+    dismissHaptic: 'none',
+    iconAnimationDurationMs: 0,
+  });
+});
+
+it('uses the host icon speed unless a toast overrides or disables it', () => {
+  setToastHostConfig({ animatedIcons: true, iconAnimationSpeed: 'slow' });
+  expect(resolveToast('1', 'Saved', 'success', {})).toMatchObject({
+    iconAnimationDurationMs: 1500,
+    duration: 4000,
+  });
+  expect(
+    resolveToast('1', 'Saved', 'success', {
+      iconAnimationSpeed: 'fast',
+      duration: 2500,
+    })
+  ).toMatchObject({ iconAnimationDurationMs: 600, duration: 2500 });
+  expect(
+    resolveToast('1', 'Saved', 'success', {
+      animatedIcons: false,
+      iconAnimationSpeed: 'normal',
+    }).iconAnimationDurationMs
+  ).toBe(0);
+});
+
+it('keeps icons static when only a speed is configured', () => {
+  setToastHostConfig({ iconAnimationSpeed: 'fast' });
+  expect(
+    resolveToast('1', 'Saved', 'success', {}).iconAnimationDurationMs
+  ).toBe(0);
+  expect(
+    resolveToast('1', 'Saved', 'success', { animatedIcons: true })
+      .iconAnimationDurationMs
+  ).toBe(600);
+});

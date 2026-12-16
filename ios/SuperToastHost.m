@@ -4,6 +4,40 @@
 
 #import "SuperToastView.h"
 
+static void SuperToastPlayHaptic(NSString *kind)
+{
+  if (!kind || [kind isEqualToString:@"none"]) {
+    return;
+  }
+  if ([kind isEqualToString:@"selection"]) {
+    [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+    return;
+  }
+
+  NSDictionary *notifications = @{
+    @"success" : @(UINotificationFeedbackTypeSuccess),
+    @"warning" : @(UINotificationFeedbackTypeWarning),
+    @"error" : @(UINotificationFeedbackTypeError),
+  };
+  NSNumber *notification = notifications[kind];
+  if (notification) {
+    [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:notification.integerValue];
+    return;
+  }
+
+  NSDictionary *impacts = @{
+    @"light" : @(UIImpactFeedbackStyleLight),
+    @"medium" : @(UIImpactFeedbackStyleMedium),
+    @"heavy" : @(UIImpactFeedbackStyleHeavy),
+    @"soft" : @(UIImpactFeedbackStyleSoft),
+    @"rigid" : @(UIImpactFeedbackStyleRigid),
+  };
+  NSNumber *impact = impacts[kind];
+  if (impact) {
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:impact.integerValue] impactOccurred];
+  }
+}
+
 static const NSTimeInterval kEnterDuration = 0.3;
 static const NSTimeInterval kExitDuration = 0.3;
 static const NSTimeInterval kReflowDuration = 0.4;
@@ -340,11 +374,7 @@ static CGRect SuperToastKeyboardFrame;
 - (void)announce:(SuperToastEntry *)entry
 {
   SuperToastConfig *config = entry.config;
-  if (config.haptic) {
-    UIImpactFeedbackGenerator *generator =
-        [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
-    [generator impactOccurred];
-  }
+  SuperToastPlayHaptic(config.haptic);
 
   if (!UIAccessibilityIsVoiceOverRunning()) {
     return;
@@ -703,6 +733,9 @@ static CGRect SuperToastKeyboardFrame;
   entry.dismissing = YES;
   entry.swiping = NO;
   [self cancelTimer:entry];
+  if ([type isEqualToString:@"dismiss"] || [type isEqualToString:@"cancel"]) {
+    SuperToastPlayHaptic(entry.config.dismissHaptic);
+  }
   if (type) {
     _eventHandler(entry.config.toastId, type);
   }
@@ -746,6 +779,7 @@ static CGRect SuperToastKeyboardFrame;
   entry.dismissing = YES;
   entry.swiping = NO;
   [self cancelTimer:entry];
+  SuperToastPlayHaptic(entry.config.dismissHaptic);
   _eventHandler(entry.config.toastId, @"dismiss");
 
   UIView *swipeView = entry.swipeView;
@@ -889,6 +923,7 @@ static CGRect SuperToastKeyboardFrame;
   if (!entry) {
     return;
   }
+  SuperToastPlayHaptic(entry.config.actionHaptic);
   _eventHandler(entry.config.toastId, @"action");
   [self dismissEntry:entry event:nil];
 }

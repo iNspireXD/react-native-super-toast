@@ -26,7 +26,8 @@ static NSDictionary<NSString *, NSArray<NSArray<NSNumber *> *> *> *SuperToastGly
 
 @implementation SuperToastGlyphView {
   NSString *_glyph;
-  CAShapeLayer *_shapeLayer;
+  CAShapeLayer *_outline;
+  CAShapeLayer *_mark;
 }
 
 + (BOOL)hasGlyph:(NSString *)glyph
@@ -38,15 +39,53 @@ static NSDictionary<NSString *, NSArray<NSArray<NSNumber *> *> *> *SuperToastGly
 {
   if (self = [super initWithFrame:CGRectZero]) {
     _glyph = [glyph copy];
-    _shapeLayer = [CAShapeLayer layer];
-    _shapeLayer.fillColor = nil;
-    _shapeLayer.strokeColor = color.CGColor;
-    _shapeLayer.lineCap = kCALineCapRound;
-    _shapeLayer.lineJoin = kCALineJoinRound;
-    [self.layer addSublayer:_shapeLayer];
+    _outline = [CAShapeLayer layer];
+    _mark = [CAShapeLayer layer];
+    for (CAShapeLayer *layer in @[ _outline, _mark ]) {
+      layer.fillColor = nil;
+      layer.strokeColor = color.CGColor;
+      layer.lineCap = kCALineCapRound;
+      layer.lineJoin = kCALineJoinRound;
+      [self.layer addSublayer:layer];
+    }
     self.userInteractionEnabled = NO;
   }
   return self;
+}
+
+- (void)didMoveToWindow
+{
+  [super didMoveToWindow];
+  if (!self.window || self.entranceDuration <= 0) {
+    return;
+  }
+  NSTimeInterval duration = self.entranceDuration;
+  self.entranceDuration = 0;
+  if (UIAccessibilityIsReduceMotionEnabled()) {
+    return;
+  }
+
+  // Trace the silhouette during entry, then accent the mark as it appears.
+  // Keep the timeline in sync with ToastGlyphView.kt.
+  CAKeyframeAnimation *pop = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+  pop.values = @[ @0.75, @1, @1.22, @0.96, @1 ];
+  pop.keyTimes = @[ @0, @0.45, @0.7, @0.88, @1 ];
+  CAMediaTimingFunction *ease = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+  pop.timingFunctions = @[ ease, ease, ease, ease ];
+  pop.duration = duration;
+  [self.layer addAnimation:pop forKey:@"pop"];
+
+  CAKeyframeAnimation *outline = [CAKeyframeAnimation animationWithKeyPath:@"strokeEnd"];
+  outline.values = @[ @0, @0, @1, @1 ];
+  outline.keyTimes = @[ @0, @0.12, @0.62, @1 ];
+  outline.duration = pop.duration;
+  [_outline addAnimation:outline forKey:@"trace"];
+
+  CAKeyframeAnimation *mark = [CAKeyframeAnimation animationWithKeyPath:@"strokeEnd"];
+  mark.values = @[ @0, @0, @1 ];
+  mark.keyTimes = @[ @0, @0.5, @1 ];
+  mark.duration = pop.duration;
+  [_mark addAnimation:mark forKey:@"draw"];
 }
 
 - (void)layoutSubviews
@@ -55,17 +94,21 @@ static NSDictionary<NSString *, NSArray<NSArray<NSNumber *> *> *> *SuperToastGly
 
   CGRect bounds = self.bounds;
   CGFloat scale = MIN(bounds.size.width, bounds.size.height) / 24;
-  UIBezierPath *path = [UIBezierPath bezierPath];
+  UIBezierPath *outline = [UIBezierPath bezierPath];
+  UIBezierPath *mark = [UIBezierPath bezierPath];
 
   if (![_glyph isEqualToString:@"warning"] && ![_glyph isEqualToString:@"close"]) {
-    [path appendPath:[UIBezierPath bezierPathWithArcCenter:CGPointMake(12, 12)
-                                                    radius:10
-                                                startAngle:0
-                                                  endAngle:2 * M_PI
-                                                 clockwise:YES]];
+    [outline addArcWithCenter:CGPointMake(12, 12)
+                       radius:10
+                   startAngle:-M_PI_2
+                     endAngle:3 * M_PI_2
+                    clockwise:YES];
   }
 
-  for (NSArray<NSNumber *> *points in SuperToastGlyphPaths()[_glyph]) {
+  NSArray *strokes = SuperToastGlyphPaths()[_glyph];
+  for (NSArray<NSNumber *> *points in strokes) {
+    BOOL isOutline = [_glyph isEqualToString:@"warning"] && points == strokes.firstObject;
+    UIBezierPath *path = isOutline ? outline : mark;
     CGPoint start = CGPointMake(points[0].doubleValue, points[1].doubleValue);
     [path moveToPoint:start];
     if (points.count == 2) {
@@ -80,11 +123,16 @@ static NSDictionary<NSString *, NSArray<NSArray<NSNumber *> *> *> *SuperToastGly
 
   CGFloat offsetX = (bounds.size.width - 24 * scale) / 2;
   CGFloat offsetY = (bounds.size.height - 24 * scale) / 2;
-  [path applyTransform:CGAffineTransformMake(scale, 0, 0, scale, offsetX, offsetY)];
+  CGAffineTransform transform = CGAffineTransformMake(scale, 0, 0, scale, offsetX, offsetY);
+  [outline applyTransform:transform];
+  [mark applyTransform:transform];
 
-  _shapeLayer.frame = bounds;
-  _shapeLayer.lineWidth = 2 * scale;
-  _shapeLayer.path = path.CGPath;
+  for (CAShapeLayer *layer in @[ _outline, _mark ]) {
+    layer.frame = bounds;
+    layer.lineWidth = 2 * scale;
+  }
+  _outline.path = outline.CGPath;
+  _mark.path = mark.CGPath;
 }
 
 @end

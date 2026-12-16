@@ -54,7 +54,11 @@ export type NativeToastOptions = {
   closeButton: boolean;
   closeButtonColor: string;
   swipeDirection: string;
-  haptic: boolean;
+  haptic: string;
+  actionHaptic: string;
+  dismissHaptic: string;
+  /** Zero skips the icon animation. */
+  iconAnimationDurationMs: number;
   enableStacking: boolean;
   expandOnPress: boolean;
   visibleToasts: number;

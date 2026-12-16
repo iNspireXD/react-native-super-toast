@@ -205,6 +205,7 @@ class ToastDialogHost(
 
     override fun onAction() {
       val entry = activeEntry(id) ?: return
+      entry.view.playToastHaptic(entry.config.actionHaptic)
       emitEvent(id, "action")
       dismissEntry(entry, eventType = null)
     }
@@ -383,6 +384,9 @@ class ToastDialogHost(
     entry.dismissing = true
     entry.swiping = false
     cancelTimer(entry)
+    if (eventType == "dismiss" || eventType == "cancel") {
+      entry.view.playToastHaptic(entry.config.dismissHaptic)
+    }
     eventType?.let { emitEvent(entry.config.id, it) }
 
     val window = entry.dialog.window
@@ -748,7 +752,8 @@ class ToastDialogHost(
     val replacements = mutableListOf<Pair<Entry, Entry>>()
     for (entry in entries) {
       // This is the same toast, not a new presentation: no haptics or entrance.
-      val replacement = present(activity, entry.config.copy(haptic = false), entry.restingY)
+      val restored = entry.config.copy(haptic = "none", iconAnimationDurationMs = 0L)
+      val replacement = present(activity, restored, entry.restingY)
       if (replacement == null) {
         replacements.forEach { (_, created) ->
           try {
