@@ -215,10 +215,16 @@ export type ToastOptions = ToastDefaults & {
   cancelButtonTextStyle?: ToastTextStyle;
 };
 
+export type PromiseToast =
+  | string
+  | (Omit<ToastOptions, 'id'> & { title: string });
+
 export type PromiseOptions<T> = ToastOptions & {
-  loading: string;
-  success: string | ((result: T) => string);
-  error: string | ((error: unknown) => string);
+  loadingDelay?: number;
+  minimumLoadingDuration?: number;
+  loading: PromiseToast;
+  success: PromiseToast | ((result: T) => PromiseToast);
+  error: PromiseToast | ((error: unknown) => PromiseToast);
 };
 
 export type ToastHostToastOptions = {

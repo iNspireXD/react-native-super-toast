@@ -386,3 +386,29 @@ it('orders waiting toasts by priority and cancels delayed presentations', async 
     jest.useRealTimers();
   }
 });
+
+it('skips short loading states and respects minimum visible time for slower operations', async () => {
+  jest.useFakeTimers();
+  try {
+    const states = {
+      loading: { title: 'Saving', description: 'Wait' },
+      success: (n: number) => ({ title: 'Saved ' + n, duration: 500 }),
+      error: 'Error',
+    };
+    toast.promise(Promise.resolve(1), { ...states, loadingDelay: 300 });
+    await jest.advanceTimersByTimeAsync(400);
+    expect(mockNative.show).toHaveBeenCalledTimes(1);
+    expect(lastShown()).toMatchObject({ title: 'Saved 1', duration: 500 });
+    toast.promise(Promise.resolve(2), {
+      ...states,
+      minimumLoadingDuration: 500,
+    });
+    await jest.advanceTimersByTimeAsync(499);
+    expect(lastShown().description).toBe('Wait');
+    await jest.advanceTimersByTimeAsync(1);
+    expect(lastShown().title).toBe('Saved 2');
+    expect(lastShown().description).toBeUndefined();
+  } finally {
+    jest.useRealTimers();
+  }
+});

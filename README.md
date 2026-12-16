@@ -543,3 +543,18 @@ to queue excess cards separately per position. Waiting cards use `priority`
 (`high`, `normal`, `low`) then arrival order. The default overflow policy is
 `drop-oldest`, with `drop-newest` available. `maxAge` skips stale queued cards
 when draining and `minInterval` spaces presentations in milliseconds.
+
+### Promise timing and state options
+
+```tsx
+toast.promise(save(), {
+  loadingDelay: 250,
+  minimumLoadingDuration: 500,
+  loading: { title: 'Saving', haptic: false },
+  success: (file) => ({ title: 'Saved', description: file.name }),
+  error: { title: 'Save failed', action: { label: 'Retry', onClick: retry } },
+});
+```
+
+Both delays are milliseconds and default to zero. A fast result skips loading.
+State-specific options override shared options for that state only.

@@ -5,6 +5,7 @@ export { fontIcon } from './resolve';
 export type {
   DuplicateBehavior,
   PromiseOptions,
+  PromiseToast,
   ToastPreset,
   ToastProgressOptions,
   ToastProgressStyle,

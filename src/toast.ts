@@ -9,6 +9,7 @@ import {
 } from './resolve';
 import type {
   PromiseOptions,
+  PromiseToast,
   ToastId,
   ToastState,
   ToastLifecycleEvent,
@@ -332,35 +333,69 @@ function dismiss(id?: ToastId): ToastId | undefined {
   return id;
 }
 
+function promiseState(state: PromiseToast) {
+  return typeof state === 'string' ? { title: state } : state;
+}
+
 function promise<T>(
   value: Promise<T> | (() => Promise<T>),
-  { loading, success, error, ...options }: PromiseOptions<T>
+  {
+    loading,
+    success,
+    error,
+    loadingDelay,
+    minimumLoadingDuration = 0,
+    ...options
+  }: PromiseOptions<T>
 ): ToastId {
-  const id = show(loading, 'loading', { dismissible: false, ...options });
+  const { title, ...start } = promiseState(loading);
+  const id = show(title, 'loading', {
+    dismissible: false,
+    ...options,
+    delay: loadingDelay ?? options.delay,
+    ...start,
+  });
   const key = String(id);
-
   const pending = Symbol();
-  const loadingEntry = entries.get(key);
-  if (loadingEntry) loadingEntry.pending = pending;
-  const settle = (title: string, variant: ToastVariant) => {
-    const entry = entries.get(key);
-    // A toast the user already dismissed stays dismissed.
-    if (!entry || entry.closed || entry.pending !== pending) return;
-    show(title, variant, { ...options, id });
-  };
+  const initial = entries.get(key);
+  if (initial) initial.pending = pending;
 
+  function current() {
+    const entry = entries.get(key);
+    return entry && !entry.closed && entry.pending === pending
+      ? entry
+      : undefined;
+  }
+  function settle(state: PromiseToast, variant: 'success' | 'error') {
+    const entry = current();
+    if (!entry) return;
+    const finish = () => {
+      if (!current()) return;
+      const { title: message, ...overrides } = promiseState(state);
+      show(message, variant, { ...options, delay: 0, ...overrides, id });
+    };
+    const remaining =
+      entry.shownAt === undefined
+        ? 0
+        : entry.shownAt + minimumLoadingDuration - Date.now();
+    if (remaining > 0) setTimeout(finish, remaining);
+    else finish();
+  }
   new Promise<T>((resolve) =>
     resolve(typeof value === 'function' ? value() : value)
   ).then(
-    (result) =>
-      settle(
-        typeof success === 'function' ? success(result) : success,
-        'success'
-      ),
-    (reason: unknown) =>
-      settle(typeof error === 'function' ? error(reason) : error, 'error')
+    (result) => {
+      if (current())
+        settle(
+          typeof success === 'function' ? success(result) : success,
+          'success'
+        );
+    },
+    (reason) => {
+      if (current())
+        settle(typeof error === 'function' ? error(reason) : error, 'error');
+    }
   );
-
   return id;
 }
 
