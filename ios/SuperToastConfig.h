@@ -56,6 +56,11 @@ FOUNDATION_EXTERN UIColor *_Nullable SuperToastColorFromString(NSString *_Nullab
 @property (nonatomic, copy) NSString *variant;
 @property (nonatomic) BOOL fitContent;
 @property (nonatomic) BOOL island;
+@property (nonatomic) BOOL longPressEnabled;
+@property (nonatomic) BOOL swipeEnabled;
+@property (nonatomic) BOOL rubberBand;
+@property (nonatomic) BOOL thresholdHaptic;
+@property (nonatomic) BOOL pauseOnTouch;
 @property (nonatomic) BOOL countdown;
 @property (nonatomic) CGFloat progress;
 @property (nonatomic, copy) NSString *progressStyle;

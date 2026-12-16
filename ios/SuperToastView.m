@@ -141,6 +141,14 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
     tap.delegate = self;
     [self addGestureRecognizer:tap];
 
+    if (config.pauseOnTouch || config.longPressEnabled) {
+      UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(hold:)];
+      hold.minimumPressDuration = config.longPressEnabled ? 0.45 : 0;
+      hold.cancelsTouchesInView = NO;
+      hold.delegate = self;
+      [self addGestureRecognizer:hold];
+      if (config.longPressEnabled) [tap requireGestureRecognizerToFail:hold];
+    }
     _panRecognizer = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePan:)];
     _panRecognizer.delegate = self;
     [self addGestureRecognizer:_panRecognizer];
@@ -562,11 +570,26 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 - (CGFloat)swipeOffset
 {
   CGFloat raw = [self normalizedAxisValue:[_panRecognizer translationInView:self.window]];
+  if (!self.config.rubberBand && raw > 0) return 0;
   if (raw < 0) {
     return raw;
   }
   // Elastic resistance away from the dismiss direction.
   return raw * 0.4 / (1 + raw * 0.02);
+}
+
+- (void)hold:(UILongPressGestureRecognizer *)hold
+{
+  BOOL began = hold.state == UIGestureRecognizerStateBegan;
+  if (hold.state == UIGestureRecognizerStateChanged) return;
+  if (self.config.pauseOnTouch) [_delegate toastView:self touching:began];
+  if (began && self.config.longPressEnabled) [_delegate toastViewDidHold:self];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)first
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)second
+{
+  return self.config.pauseOnTouch && !self.config.longPressEnabled;
 }
 
 - (void)handlePan:(UIPanGestureRecognizer *)recognizer
@@ -598,7 +621,7 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
   if (gestureRecognizer != _panRecognizer) {
     return YES;
   }
-  if (!self.config.dismissible) {
+  if (!self.config.dismissible || !self.config.swipeEnabled) {
     return NO;
   }
   CGPoint translation = [_panRecognizer translationInView:self.window];

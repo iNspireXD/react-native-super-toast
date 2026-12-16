@@ -318,6 +318,10 @@ function handleEvent({ id: key, type }: ToastEvent) {
   if (!entry) return;
   if (type === 'removed') entries.delete(key);
   if (entry.closed) return;
+  if (type === 'longPress') {
+    entry.options.onLongPress?.();
+    return;
+  }
   if (type === 'press') {
     publish(entry, { type });
     entry.options.onPress?.();

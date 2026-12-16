@@ -260,6 +260,7 @@ static CGRect SuperToastKeyboardFrame;
 @property (nonatomic, strong) NSTimer *countdownTimer;
 @property (nonatomic) BOOL dismissing;
 @property (nonatomic) BOOL swiping;
+@property (nonatomic) BOOL crossedThreshold;
 @property (nonatomic) BOOL hasEntered;
 
 /** Slot center y for the current layout, excluding enter and exit motion. */
@@ -635,7 +636,7 @@ static CGRect SuperToastKeyboardFrame;
   if (!front) {
     return;
   }
-  if (active.count <= 1 || !front.config.enableStacking || !front.config.expandOnPress) {
+  if (active.count <= 1 || !front.config.enableStacking || (!front.config.expandOnPress && !front.config.longPressEnabled)) {
     [_expandedPositions removeObject:position];
   }
 
@@ -1104,6 +1105,24 @@ static CGRect SuperToastKeyboardFrame;
   }
 }
 
+- (void)toastView:(SuperToastView *)view touching:(BOOL)touching
+{
+  SuperToastEntry *entry = [self activeEntryForCard:view];
+  if (touching) [self pauseTimer:entry];
+  else if (!entry.swiping) [self resumeTimer:entry];
+}
+
+- (void)toastViewDidHold:(SuperToastView *)view
+{
+  SuperToastEntry *entry = [self activeEntryForCard:view];
+  if (!entry) return;
+  if (entry.config.enableStacking) {
+    [_expandedPositions addObject:entry.config.position];
+    [self layout];
+  }
+  _eventHandler(entry.config.toastId, @"longPress");
+}
+
 - (void)toastViewDidBeginSwipe:(SuperToastView *)view
 {
   SuperToastEntry *entry = [self activeEntryForCard:view];
@@ -1113,6 +1132,7 @@ static CGRect SuperToastKeyboardFrame;
   SuperToastStopAnimator(entry.swipeAnimator);
   entry.swipeAnimator = nil;
   entry.swiping = YES;
+  entry.crossedThreshold = NO;
   [self pauseTimer:entry];
 }
 
@@ -1123,6 +1143,9 @@ static CGRect SuperToastKeyboardFrame;
     return;
   }
   CGFloat distance = entry.config.swipesHorizontally ? _viewController.view.bounds.size.width : 60;
+  BOOL crossed = offset < (entry.config.swipesHorizontally ? -distance * 0.25 : -20);
+  if (crossed && !entry.crossedThreshold && entry.config.thresholdHaptic) SuperToastPlayHaptic(@"selection");
+  entry.crossedThreshold = crossed;
   entry.swipeView.transform = [view transformForSwipeOffset:offset];
   entry.swipeView.alpha = MIN(1, MAX(0, 1 + offset / distance));
 }

@@ -565,3 +565,9 @@ State-specific options override shared options for that state only.
 seconds to undo. Only a timeout calls `onExpire`. Swiping and explicit dismissal
 do not trigger either operation. Use `countdown: 'bar'`, `'ring'`, or `'text'`
 on any timed toast. Explicit upload progress takes precedence over a countdown.
+
+### Gestures
+
+Configure `gestures` on a toast or host. Set `pauseOnTouch`, `hapticOnThreshold`,
+or `longPressToExpand` to true to opt in. Set `rubberBand` or `swipeToDismiss`
+to false to disable either behavior. The `onLongPress` callback leaves the toast open.

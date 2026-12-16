@@ -45,6 +45,11 @@ export type NativeToastOptions = {
   variant: string;
   fitContent: boolean;
   island: boolean;
+  longPressEnabled: boolean;
+  swipeEnabled: boolean;
+  rubberBand: boolean;
+  thresholdHaptic: boolean;
+  pauseOnTouch: boolean;
   countdown: boolean;
   progress: number;
   progressStyle: string;

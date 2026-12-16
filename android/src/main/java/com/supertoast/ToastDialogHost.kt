@@ -240,7 +240,23 @@ class ToastDialogHost(
       activeEntry(id)?.let { dismissEntry(it, "dismiss") }
     }
 
+    override fun onTouching(active: Boolean) {
+      val entry = activeEntry(id) ?: return
+      if (active) pauseTimer(entry) else resumeTimer(entry)
+    }
+
+    override fun onHold() {
+      val entry = activeEntry(id) ?: return
+      if (entry.config.enableStacking) {
+        expandedPositions.add(entry.config.position)
+        layoutIfPossible()
+      }
+      emitEvent(id, "longPress")
+    }
+
+    private var crossed = false
     override fun onSwipeStart() {
+      crossed = false
       val entry = activeEntry(id) ?: return
       cancelAnimator(entry)
       entry.swiping = true
@@ -260,10 +276,13 @@ class ToastDialogHost(
         setWindowPosition(window, y = entry.restingY + translation.roundToInt())
         dp(60f).toFloat()
       }
+      val beyond = offsetPx < if (entry.view.swipesHorizontally) -distance * 0.25f else -dp(20f).toFloat()
+      if (beyond && !crossed && entry.config.thresholdHaptic) entry.view.playToastHaptic("selection")
+      crossed = beyond
       entry.container.alpha = (1f + offsetPx / distance).coerceIn(0f, 1f)
     }
 
-    override fun onSwipeEnd(offsetPx: Float) {
+    override fun onSwipeEnd(offsetPx: Float, velocity: Float) {
       val entry = activeEntry(id) ?: return
       entry.swiping = false
       val threshold = if (entry.view.swipesHorizontally) {
@@ -271,7 +290,7 @@ class ToastDialogHost(
       } else {
         -dp(20f).toFloat()
       }
-      if (offsetPx < threshold) {
+      if (offsetPx < threshold || (offsetPx < 0 && velocity < -dp(800f))) {
         dismissEntry(entry, "dismiss")
       } else {
         restoreSwipe(entry)
@@ -309,7 +328,7 @@ class ToastDialogHost(
     if (
       active.size <= 1 ||
       !front.config.enableStacking ||
-      !front.config.expandOnPress
+      !front.config.expandOnPress && !front.config.longPressEnabled
     ) {
       expandedPositions.remove(position)
     }

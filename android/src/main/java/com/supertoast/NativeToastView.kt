@@ -44,11 +44,13 @@ class NativeToastView(
     fun onAction()
     fun onCancel()
     fun onClose()
+    fun onTouching(active: Boolean)
+    fun onHold()
     fun onSwipeStart()
 
     /** Offset along the swipe axis. Negative values move towards dismissal. */
     fun onSwipeMove(offsetPx: Float)
-    fun onSwipeEnd(offsetPx: Float)
+    fun onSwipeEnd(offsetPx: Float, velocity: Float = 0f)
   }
 
   private val indicator = if (config.progress >= 0f) ToastProgressView(context, config) else null
@@ -57,6 +59,15 @@ class NativeToastView(
   private var displayedProgress = config.progress
   private var percentage: TextView? = null
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+  private val hold = Runnable {
+    if (!isSwiping && isTapCandidate) {
+      isTapCandidate = false
+      listener.onHold()
+    }
+  }
+  private var lastOffset = 0f
+  private var lastTime = 0L
+  private var velocity = 0f
   private var downX = 0f
   private var downY = 0f
   private var isSwiping = false
@@ -464,6 +475,7 @@ class NativeToastView(
   }
 
   override fun onDetachedFromWindow() {
+    removeCallbacks(hold)
     progressAnimator?.cancel()
     revealAnimator?.cancel()
     wiggleAnimator?.cancel()
@@ -504,6 +516,8 @@ class NativeToastView(
       MotionEvent.ACTION_DOWN -> {
         startGesture(event)
         isPressed = true
+        if (config.pauseOnTouch) listener.onTouching(true)
+        if (config.longPressEnabled) postDelayed(hold, 450L)
       }
 
       MotionEvent.ACTION_MOVE -> {
@@ -515,12 +529,19 @@ class NativeToastView(
             isPressed = false
           }
         }
-        if (isSwiping) listener.onSwipeMove(swipeOffset(event))
+        if (isSwiping) {
+          val offset = swipeOffset(event)
+          val delta = event.eventTime - lastTime
+          if (delta > 0) velocity = (offset - lastOffset) * 1000f / delta
+          lastTime = event.eventTime
+          lastOffset = offset
+          listener.onSwipeMove(offset)
+        }
       }
 
       MotionEvent.ACTION_UP -> {
         when {
-          isSwiping -> listener.onSwipeEnd(swipeOffset(event))
+          isSwiping -> listener.onSwipeEnd(swipeOffset(event), if (event.eventTime - lastTime < 100) velocity else 0f)
           isTapCandidate -> performClick()
         }
         endGesture()
@@ -541,6 +562,9 @@ class NativeToastView(
   }
 
   private fun startGesture(event: MotionEvent) {
+    lastTime = event.eventTime
+    lastOffset = 0f
+    velocity = 0f
     downX = event.rawX
     downY = event.rawY
     isSwiping = false
@@ -548,6 +572,8 @@ class NativeToastView(
   }
 
   private fun endGesture() {
+    removeCallbacks(hold)
+    if (config.pauseOnTouch && !isSwiping) listener.onTouching(false)
     isPressed = false
     isSwiping = false
     isTapCandidate = false
@@ -563,7 +589,7 @@ class NativeToastView(
   }
 
   private fun shouldStartSwipe(event: MotionEvent): Boolean {
-    if (!config.dismissible) return false
+    if (!config.dismissible || !config.swipeEnabled) return false
     val dx = abs(event.rawX - downX)
     val dy = abs(event.rawY - downY)
     return if (swipesHorizontally) dx > touchSlop && dx > dy else dy > touchSlop && dy > dx
@@ -577,6 +603,7 @@ class NativeToastView(
       axisOffset
     }
     if (raw < 0f) return raw
+    if (!config.rubberBand) return 0f
 
     // Elastic resistance away from the dismiss direction.
     val distance = raw / resources.displayMetrics.density

@@ -126,7 +126,16 @@ export type DuplicateBehavior =
   | 'wiggle';
 export type ToastProgressStyle = 'bar' | 'ring' | 'border' | 'none';
 
+export type ToastGestures = {
+  pauseOnTouch?: boolean;
+  hapticOnThreshold?: boolean;
+  rubberBand?: boolean;
+  swipeToDismiss?: boolean;
+  longPressToExpand?: boolean;
+};
+
 type ToastDefaults = {
+  gestures?: ToastGestures;
   preset?: ToastPreset;
   duplicateBehavior?: DuplicateBehavior;
   /** Sliding window in milliseconds. Defaults to 3000. */
@@ -208,6 +217,7 @@ export type ToastOptions = ToastDefaults & {
   onDismiss?: (id: ToastId) => void;
   onAutoClose?: (id: ToastId) => void;
   onPress?: () => void;
+  onLongPress?: () => void;
   style?: ToastViewStyle;
   styles?: ToastStyles;
   actionButtonStyle?: ToastViewStyle;

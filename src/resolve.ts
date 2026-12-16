@@ -280,11 +280,17 @@ export function resolveToast(
       : undefined;
 
   const position = resolvePosition(options);
+  const gestures = { ...config.gestures, ...options.gestures };
 
   return {
     id,
     variant,
     island,
+    pauseOnTouch: gestures.pauseOnTouch ?? false,
+    swipeEnabled: gestures.swipeToDismiss ?? true,
+    rubberBand: gestures.rubberBand ?? true,
+    thresholdHaptic: options.haptic !== false && !!gestures.hapticOnThreshold,
+    longPressEnabled: !!(options.onLongPress || gestures.longPressToExpand),
     fitContent:
       !!preset.fitContent &&
       (island || !(progress >= 0 && progressStyle === 'bar')),

@@ -2,6 +2,7 @@ import type { NativeToastOptions } from './NativeSuperToast';
 
 export type ToastEventType =
   | 'press'
+  | 'longPress'
   | 'action'
   | 'cancel'
   | 'dismiss'
