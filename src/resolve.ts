@@ -38,21 +38,21 @@ export function setToastHostConfig(config: ToastHostProps): void {
   toastHostConfig = config;
 }
 
-export function queueSettings() {
+export function queueSettings(config = toastHostConfig) {
   return {
-    queue: toastHostConfig.queue,
-    limit: Math.max(
-      1,
-      toastHostConfig.visibleToasts ?? toastDefaults.visibleToasts
-    ),
+    queue: config.queue,
+    limit: Math.max(1, config.visibleToasts ?? toastDefaults.visibleToasts),
   };
 }
 
-export function resolvePosition(options: ToastOptions): ToastPosition {
-  const preset = presets[options.preset ?? toastHostConfig.preset ?? 'default'];
+export function resolvePosition(
+  options: ToastOptions,
+  config = toastHostConfig
+): ToastPosition {
+  const preset = presets[options.preset ?? config.preset ?? 'default'];
   return (
     options.position ??
-    toastHostConfig.position ??
+    config.position ??
     preset.position ??
     toastDefaults.position
   );
@@ -61,7 +61,8 @@ export function resolvePosition(options: ToastOptions): ToastPosition {
 export function duplicatePolicy(
   title: string,
   variant: ToastVariant,
-  options: ToastOptions
+  options: ToastOptions,
+  config = toastHostConfig
 ) {
   // Explicit IDs and independent async operations own their own lifecycle.
   const canGroup =
@@ -71,14 +72,12 @@ export function duplicatePolicy(
   return {
     identity: canGroup
       ? JSON.stringify([
-          resolvePosition(options),
+          resolvePosition(options, config),
           options.dedupeKey ?? [variant, title, options.description ?? ''],
         ])
       : undefined,
-    behavior:
-      options.duplicateBehavior ?? toastHostConfig.duplicateBehavior ?? 'allow',
-    windowMs:
-      options.duplicateWindow ?? toastHostConfig.duplicateWindow ?? 3000,
+    behavior: options.duplicateBehavior ?? config.duplicateBehavior ?? 'allow',
+    windowMs: options.duplicateWindow ?? config.duplicateWindow ?? 3000,
   };
 }
 
@@ -183,8 +182,11 @@ export function normalizeIcon(
   return undefined;
 }
 
-function resolveScheme(invert: boolean): 'light' | 'dark' {
-  const theme = toastHostConfig.theme ?? toastDefaults.theme;
+function resolveScheme(
+  invert: boolean,
+  config: ToastHostProps
+): 'light' | 'dark' {
+  const theme = config.theme ?? toastDefaults.theme;
   const scheme =
     theme === 'system'
       ? Appearance.getColorScheme() === 'dark'
@@ -205,12 +207,16 @@ function resolveOffset(
   return position === 'bottom-center' ? offset.bottom : offset.top;
 }
 
-function resolveDuration(variant: ToastVariant, duration?: number): number {
+function resolveDuration(
+  variant: ToastVariant,
+  duration: number | undefined,
+  config: ToastHostProps
+): number {
   const value =
     duration ??
     (variant === 'loading'
       ? Infinity
-      : (toastHostConfig.duration ?? toastDefaults.duration));
+      : (config.duration ?? toastDefaults.duration));
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
@@ -219,17 +225,17 @@ export function resolveToast(
   title: string,
   variant: ToastVariant,
   options: ToastOptions,
-  sameVariant = false
+  sameVariant = false,
+  config = toastHostConfig
 ): NativeToastOptions {
-  const config = toastHostConfig;
   const toastOptions = config.toastOptions ?? {};
   const name = options.preset ?? config.preset ?? 'default';
   const preset = presets[name];
   const scheme = preset.dark
     ? 'dark'
-    : resolveScheme(options.invert ?? config.invert ?? false);
+    : resolveScheme(options.invert ?? config.invert ?? false, config);
   const colors = palettes[scheme];
-  const duration = resolveDuration(variant, options.duration);
+  const duration = resolveDuration(variant, options.duration, config);
   const countdown =
     !!options.countdown && duration > 0 && options.progress === undefined;
   const progress = countdown
@@ -293,7 +299,7 @@ export function resolveToast(
         }
       : undefined;
 
-  const position = resolvePosition(options);
+  const position = resolvePosition(options, config);
   const gestures = { ...config.gestures, ...options.gestures };
 
   return {

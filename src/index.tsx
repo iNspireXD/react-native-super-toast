@@ -1,3 +1,10 @@
+export { createToastController } from './controller';
+export type {
+  ToastBackend,
+  ToastEvent,
+  ToastEventListener,
+} from './backendTypes';
+export type { NativeToastOptions as ResolvedToast } from './NativeSuperToast';
 export { toast } from './toast';
 export { ToastHost } from './ToastHost';
 export { fontIcon } from './resolve';

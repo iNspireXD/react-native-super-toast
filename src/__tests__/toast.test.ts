@@ -1,3 +1,4 @@
+import { createToastController } from '../controller';
 import { beforeEach, expect, it, jest } from '@jest/globals';
 
 import NativeSuperToast from '../NativeSuperToast';
@@ -430,4 +431,29 @@ it('separates undo, expiration, and programmatic dismissal', () => {
   emit(start(), 'autoClose');
   expect(onUndo).toHaveBeenCalledTimes(1);
   expect(onExpire).toHaveBeenCalledTimes(1);
+});
+
+it('isolates custom renderers, resets timers, and detaches listeners', () => {
+  const off = jest.fn();
+  const show = jest.fn();
+  const custom = createToastController(
+    {
+      show,
+      dismiss: jest.fn(),
+      setPaused: jest.fn(),
+      setProgress: jest.fn(),
+      wiggle: jest.fn(),
+      addListener: () => off,
+    },
+    { duration: 900, preset: 'compact' }
+  );
+  const id = custom.success('Custom');
+  expect(show).toHaveBeenCalledWith(
+    expect.objectContaining({ duration: 900, fitContent: true })
+  );
+  expect(toast.isActive(id)).toBe(false);
+  expect(mockNative.show).not.toHaveBeenCalled();
+  custom.dispose();
+  expect(off).toHaveBeenCalledTimes(1);
+  expect(custom.getActive()).toEqual([]);
 });

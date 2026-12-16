@@ -592,3 +592,13 @@ iOS Reduce Transparency uses an opaque surface. Islands keep a solid shell.
 enables local cues. Use `sound: false` to mute one toast. For a custom cue use
 `sound: { file: 'received' }` with received.wav in the iOS app bundle and
 Android res/raw. Audio defaults off. Same-variant updates stay quiet.
+
+### Custom renderers
+
+`createToastController(backend, { duration: 3000 })` creates an independent
+controller. Implement the exported `ToastBackend` to receive `ResolvedToast`
+objects, own presentation and timer behavior, and return native-style events
+through `addListener`. Emit `removed` when a card leaves the renderer.
+`controller.reset()` clears pending and visible cards without callbacks.
+`controller.dispose()` also unregisters the renderer. Use it only on controllers
+you own. The package entry point still requires the native module.
