@@ -47,6 +47,10 @@ data class ToastButtonConfig(
 data class ToastConfig(
   val id: String,
   val variant: String,
+  val fitContent: Boolean,
+  val island: Boolean,
+  val progress: Float,
+  val progressStyle: String,
   val title: String,
   val description: String?,
   val icon: ToastIconConfig?,
@@ -78,6 +82,10 @@ data class ToastConfig(
 
       return ToastConfig(
         id = id,
+        island = map.bool("island") ?: false,
+        fitContent = map.bool("fitContent") ?: false,
+        progress = map.float("progress") ?: -1f,
+        progressStyle = map.string("progressStyle") ?: "bar",
         variant = map.string("variant") ?: "default",
         title = map.string("title") ?: "",
         description = map.string("description")?.takeIf { it.isNotBlank() },

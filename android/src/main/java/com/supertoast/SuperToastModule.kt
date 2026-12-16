@@ -19,6 +19,10 @@ class SuperToastModule(private val reactContext: ReactApplicationContext) : Nati
     UiThreadUtil.runOnUiThread { host.dismiss(id) }
   }
 
+  override fun setProgress(id: String, progress: Double) {
+    UiThreadUtil.runOnUiThread { host.setProgress(id, progress.toFloat()) }
+  }
+
   override fun wiggle(id: String) {
     UiThreadUtil.runOnUiThread { host.wiggle(id) }
   }

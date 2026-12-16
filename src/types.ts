@@ -108,7 +108,42 @@ export type ToastStyles = {
   closeButtonIcon?: { color?: string };
 };
 
-export type ToastOptions = {
+export type ToastPreset =
+  | 'default'
+  | 'pill'
+  | 'compact'
+  | 'island'
+  | 'banner'
+  | 'snackbar'
+  | 'minimal'
+  | 'glass';
+
+export type DuplicateBehavior =
+  | 'allow'
+  | 'ignore'
+  | 'replace'
+  | 'count'
+  | 'wiggle';
+export type ToastProgressStyle = 'bar' | 'ring' | 'border' | 'none';
+
+type ToastDefaults = {
+  preset?: ToastPreset;
+  duplicateBehavior?: DuplicateBehavior;
+  /** Sliding window in milliseconds. Defaults to 3000. */
+  duplicateWindow?: number;
+  progressStyle?: ToastProgressStyle;
+};
+
+export type ToastUpdate = Omit<ToastOptions, 'id'> & {
+  title?: string;
+  variant?: ToastVariant;
+};
+export type ToastProgressOptions = ToastOptions & { progress: number };
+
+export type ToastOptions = ToastDefaults & {
+  dedupeKey?: string;
+  /** A fraction from zero to one. */
+  progress?: number;
   /** Reuse an id to update a visible toast in place. */
   id?: ToastId;
   description?: string;
@@ -158,7 +193,7 @@ export type ToastHostToastOptions = {
   cancelButtonTextStyle?: ToastTextStyle;
 } & Partial<Record<ToastVariant, ToastViewStyle>>;
 
-export type ToastHostProps = {
+export type ToastHostProps = ToastDefaults & {
   /** Defaults to 'top-center'. */
   position?: ToastPosition;
   /** Defaults to 'system'. */

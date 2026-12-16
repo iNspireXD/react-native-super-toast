@@ -102,6 +102,10 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 @implementation SuperToastView {
   __weak id<SuperToastViewDelegate> _delegate;
   SuperToastBoxView *_contentView;
+  UILabel *_percent;
+  CAShapeLayer *_track;
+  CAShapeLayer *_fill;
+  UIView *_indicator;
   UIPanGestureRecognizer *_panRecognizer;
 }
 
@@ -119,7 +123,15 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 
     _contentView = [SuperToastBoxView new];
     _contentView.borderRadius = config.style.borderRadius;
-    SuperToastApplyBoxStyle(_contentView, config.style);
+    if (config.island) {
+      // The host animates the shell independently of this content.
+      self.layer.shadowOpacity = 0;
+    } else {
+      SuperToastApplyBoxStyle(_contentView, config.style);
+      if ([config.progressStyle isEqualToString:@"border"] && config.progress >= 0) {
+        _contentView.layer.cornerCurve = kCACornerCurveCircular;
+      }
+    }
     [self addSubview:_contentView];
     SuperToastPin(_contentView, self, UIEdgeInsetsZero);
 
@@ -140,9 +152,10 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 {
   SuperToastConfig *config = self.config;
 
+  BOOL bar = config.progress >= 0 && [config.progressStyle isEqualToString:@"bar"];
   UIStackView *row = [UIStackView new];
   row.axis = UILayoutConstraintAxisHorizontal;
-  row.spacing = 16;
+  row.spacing = config.fitContent ? 10 : 16;
   row.alignment = config.toastDescription ? UIStackViewAlignmentTop : UIStackViewAlignmentCenter;
   [_contentView addSubview:row];
   SuperToastPin(
@@ -151,10 +164,15 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
       UIEdgeInsetsMake(
           config.style.paddingVertical,
           config.style.paddingHorizontal,
-          config.style.paddingVertical,
+          config.style.paddingVertical + (bar ? 14 : 0),
           config.style.paddingHorizontal));
 
-  UIView *icon = [self createIconView];
+  BOOL hasProgress = config.progress >= 0;
+  BOOL ring = hasProgress && [config.progressStyle isEqualToString:@"ring"];
+  UIView *icon = ring ? [UIView new] : [self createIconView];
+  if (ring) {
+    SuperToastSetSize(icon, 22, 22);
+  }
   if (icon) {
     [row addArrangedSubview:icon];
   }
@@ -177,6 +195,40 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
   if (config.toastDescription) {
     UILabel *label = [self createLabel:config.toastDescription style:config.descriptionStyle];
     [column addArrangedSubview:label];
+  }
+
+  if (hasProgress) {
+    _percent = [UILabel new];
+    _percent.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightSemibold];
+    _percent.textColor = config.titleStyle.color;
+    _percent.textAlignment = NSTextAlignmentRight;
+    SuperToastSetSize(_percent, 44, 20);
+    [row addArrangedSubview:_percent];
+    _indicator = ring ? icon : _contentView;
+    if (bar) {
+      _indicator = [UIView new];
+      _indicator.translatesAutoresizingMaskIntoConstraints = NO;
+      [_contentView addSubview:_indicator];
+      [NSLayoutConstraint activateConstraints:@[
+        [_indicator.heightAnchor constraintEqualToConstant:4],
+        [_indicator.leadingAnchor constraintEqualToAnchor:row.leadingAnchor],
+        [_indicator.trailingAnchor constraintEqualToAnchor:row.trailingAnchor],
+        [_indicator.topAnchor constraintEqualToAnchor:row.bottomAnchor constant:10],
+      ]];
+    }
+    if (![config.progressStyle isEqualToString:@"none"]) {
+      _track = [CAShapeLayer layer];
+      _fill = [CAShapeLayer layer];
+      for (CAShapeLayer *layer in @[ _track, _fill ]) {
+        layer.strokeColor = config.iconColor.CGColor;
+        layer.fillColor = nil;
+        layer.lineCap = kCALineCapRound;
+        layer.lineWidth = bar ? 4 : (ring ? 2.5 : 2);
+        [_indicator.layer addSublayer:layer];
+      }
+      _track.opacity = 0.18;
+    }
+    [self updateProgress:config.progress];
   }
 
   if (config.action || config.cancel) {
@@ -322,6 +374,9 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 {
   SuperToastConfig *config = self.config;
 
+  if (config.progress >= 0 && [config.variant isEqualToString:@"loading"]) {
+    return nil;
+  }
   if ([config.variant isEqualToString:@"loading"]) {
     UIActivityIndicatorView *spinner =
         [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
@@ -387,6 +442,53 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 
 #pragma mark - Layout
 
+- (void)updateProgress:(CGFloat)progress
+{
+  if (!_percent) return;
+  self.config.progress = progress;
+  _percent.text = [NSString stringWithFormat:@"%.0f%%", progress * 100];
+  if (!_fill) return;
+  // Retarget the visible stroke, even when a new sample interrupts a tween.
+  CAShapeLayer *visible = _fill.presentationLayer ?: _fill;
+  CGFloat from = visible.strokeEnd;
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  _fill.strokeEnd = progress;
+  if (self.window && !UIAccessibilityIsReduceMotionEnabled()) {
+    CABasicAnimation *advance = [CABasicAnimation animationWithKeyPath:@"strokeEnd"];
+    advance.fromValue = @(from);
+    advance.toValue = @(progress);
+    advance.duration = MIN(0.28, 0.085 + fabs(progress - from) * 0.42);
+    advance.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+    [_fill addAnimation:advance forKey:@"progress"];
+  } else {
+    [_fill removeAnimationForKey:@"progress"];
+  }
+  [CATransaction commit];
+}
+
+- (void)layoutProgress
+{
+  if (!_fill) return;
+  CGRect bounds = _indicator.bounds;
+  UIBezierPath *path;
+  if ([self.config.progressStyle isEqualToString:@"bar"]) {
+    path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(2, 2)];
+    [path addLineToPoint:CGPointMake(MAX(2, bounds.size.width - 2), 2)];
+  } else if ([self.config.progressStyle isEqualToString:@"ring"]) {
+    path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(11, 11) radius:9.75
+                                    startAngle:-M_PI_2 endAngle:3*M_PI_2 clockwise:YES];
+  } else {
+    CGFloat radius = SuperToastCornerRadius(self, self.config.style.borderRadius);
+    path = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 1, 1) cornerRadius:MAX(0, radius - 1)];
+  }
+  _track.frame = bounds;
+  _fill.frame = bounds;
+  _track.path = path.CGPath;
+  _fill.path = path.CGPath;
+}
+
 - (CGFloat)heightForWidth:(CGFloat)width
 {
   return ceil([self systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
@@ -398,6 +500,8 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 - (void)layoutSubviews
 {
   [super layoutSubviews];
+  [_contentView layoutIfNeeded];
+  [self layoutProgress];
   self.layer.shadowPath =
       [UIBezierPath bezierPathWithRoundedRect:self.bounds
                                  cornerRadius:SuperToastCornerRadius(self, self.config.style.borderRadius)]

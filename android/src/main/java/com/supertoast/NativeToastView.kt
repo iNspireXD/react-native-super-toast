@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Typeface
@@ -50,6 +51,11 @@ class NativeToastView(
     fun onSwipeEnd(offsetPx: Float)
   }
 
+  private val indicator = if (config.progress >= 0f) ToastProgressView(context, config) else null
+  private val hasBar = indicator != null && config.progressStyle == "bar"
+  private var progressAnimator: ValueAnimator? = null
+  private var displayedProgress = config.progress
+  private var percentage: TextView? = null
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
   private var downX = 0f
   private var downY = 0f
@@ -80,17 +86,20 @@ class NativeToastView(
 
     background = boxBackground(config.style)
     elevation = dp(4f)
+    if (config.island) {
+      minimumWidth = dpInt(if (indicator != null || config.description != null) 248f else 182f)
+    }
     setPadding(
       dp(config.style.paddingHorizontalDp).roundToInt(),
       dp(config.style.paddingVerticalDp).roundToInt(),
       dp(config.style.paddingHorizontalDp).roundToInt(),
-      dp(config.style.paddingVerticalDp).roundToInt(),
+      dpInt(config.style.paddingVerticalDp + if (hasBar) 14f else 0f),
     )
 
     createIconView()?.let { iconView ->
       val params = iconView.layoutParams as? LayoutParams
         ?: LayoutParams(dpInt(20f), dpInt(20f))
-      params.marginEnd = dpInt(16f)
+      params.marginEnd = dpInt(if (config.fitContent) 10f else 16f)
       addView(iconView, params)
     }
 
@@ -131,7 +140,24 @@ class NativeToastView(
       )
     }
 
-    addView(column, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    val columnWidth = if (config.fitContent) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+    addView(column, LayoutParams(columnWidth, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+    if (indicator != null) {
+      val label = TextView(context).apply {
+        setTextColor(config.titleStyle.color)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        gravity = Gravity.END
+        typeface = Typeface.DEFAULT_BOLD
+        fontFeatureSettings = "tnum"
+        minWidth = dpInt(44f)
+      }
+      percentage = label
+      addView(label, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        marginStart = dpInt(8f)
+      })
+      updateProgress(config.progress)
+    }
 
     if (config.closeButton && config.dismissible) {
       val touchPadding = dpInt(6f)
@@ -154,6 +180,77 @@ class NativeToastView(
         },
       )
     }
+  }
+
+  fun updateProgress(progress: Float) {
+    val percent = "${(progress * 100).roundToInt()}%"
+    percentage?.text = percent
+    contentDescription = listOfNotNull(config.title, config.description, percent).joinToString(". ")
+    if (config.progressStyle == "none") return
+    progressAnimator?.cancel()
+    if (!isAttachedToWindow || displayedProgress == progress) {
+      drawFraction(progress)
+      return
+    }
+    val distance = abs(progress - displayedProgress)
+    progressAnimator = ValueAnimator.ofFloat(displayedProgress, progress).apply {
+      duration = (85L + (distance * 420).toLong()).coerceAtMost(280L)
+      interpolator = android.view.animation.LinearInterpolator()
+      addUpdateListener { drawFraction(it.animatedValue as Float) }
+      start()
+    }
+  }
+
+  private fun drawFraction(value: Float) {
+    displayedProgress = value
+    indicator?.setFraction(value)
+    if (hasBar || config.progressStyle == "border") invalidate()
+  }
+
+  override fun dispatchDraw(canvas: Canvas) {
+    super.dispatchDraw(canvas)
+    if (hasBar) {
+      canvas.save()
+      canvas.translate(paddingLeft.toFloat(), height - paddingBottom + dp(10f))
+      indicator?.drawProgress(canvas, width - paddingLeft - paddingRight, dpInt(4f))
+      canvas.restore()
+    } else if (config.progressStyle == "border") {
+      indicator?.drawProgress(canvas, width, height)
+    }
+  }
+
+  // Reveal the background with a rounded clip. Text keeps its natural aspect ratio.
+  fun revealIsland(previousWidth: Int = 0) {
+    if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return
+    val from = if (previousWidth > 0) previousWidth else dpInt(126f)
+    var fraction = 0f
+    clipToOutline = true
+    outlineProvider = object : ViewOutlineProvider() {
+      override fun getOutline(view: View, outline: Outline) {
+        val insetX = ((width - from).coerceAtLeast(0) * (1f - fraction) / 2).roundToInt()
+        val insetY = if (previousWidth > 0) 0 else ((height - dpInt(34f)) * (1f - fraction) / 2).roundToInt()
+        outline.setRoundRect(insetX, insetY, width - insetX, height - insetY, dp(config.style.borderRadiusDp))
+      }
+    }
+    revealAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+      duration = 440
+      interpolator = android.view.animation.PathInterpolator(0.2f, 0.8f, 0.2f, 1f)
+      addUpdateListener {
+        fraction = it.animatedFraction
+        invalidateOutline()
+      }
+      start()
+    }
+  }
+
+  private var revealAnimator: ValueAnimator? = null
+
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    val spec = if (config.fitContent) {
+      val limit = minOf(resources.displayMetrics.widthPixels - dpInt(32f), dpInt(500f))
+      MeasureSpec.makeMeasureSpec(minOf(MeasureSpec.getSize(widthMeasureSpec), limit), MeasureSpec.AT_MOST)
+    } else widthMeasureSpec
+    super.onMeasure(spec, heightMeasureSpec)
   }
 
   private fun boxBackground(style: ToastBoxStyle) = GradientDrawable().apply {
@@ -222,6 +319,8 @@ class NativeToastView(
   }
 
   private fun createIconView(): View? {
+    if (indicator != null && config.progressStyle == "ring") return indicator
+    if (indicator != null && config.icon == null && config.variant == "loading") return null
     val icon = config.icon ?: return createStateIconView()
 
     return when (icon.type) {
@@ -363,6 +462,8 @@ class NativeToastView(
   }
 
   override fun onDetachedFromWindow() {
+    progressAnimator?.cancel()
+    revealAnimator?.cancel()
     wiggleAnimator?.cancel()
     super.onDetachedFromWindow()
   }

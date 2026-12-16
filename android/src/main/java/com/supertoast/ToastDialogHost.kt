@@ -112,15 +112,29 @@ class ToastDialogHost(
       .forEach { dismissEntry(it, eventType = null) }
   }
 
+  fun setProgress(id: String, progress: Float) {
+    val entry = activeEntry(id) ?: return
+    entry.config = entry.config.copy(progress = progress)
+    entry.view.updateProgress(progress)
+  }
+
   fun wiggle(id: String) {
     activeEntry(id)?.view?.wiggle()
   }
 
   private fun update(entry: Entry, config: ToastConfig, activity: Activity) {
     val view = createView(activity, config)
+    val previousWidth = entry.view.width
+    val completing = entry.config.progress >= 0 && config.progress < 0
     entry.container.removeAllViews()
-    entry.container.addView(view, cardLayoutParams())
+    entry.container.addView(view, cardLayoutParams(config))
     entry.dialog.window?.let { configureWindow(it, config) }
+    if (config.island && previousWidth > 0) view.revealIsland(previousWidth)
+    if (completing) {
+      view.alpha = 0f
+      view.translationY = dp(5f).toFloat()
+      view.animate().alpha(1f).translationY(0f).setDuration(220).start()
+    }
     entry.config = config
     entry.view = view
     entry.swiping = false
@@ -144,8 +158,8 @@ class ToastDialogHost(
       }
     }
 
-  private fun cardLayoutParams() = FrameLayout.LayoutParams(
-    min(screenWidthPx() - dp(32f), dp(MAX_WIDTH_DP)),
+  private fun cardLayoutParams(config: ToastConfig) = FrameLayout.LayoutParams(
+    if (config.fitContent) ViewGroup.LayoutParams.WRAP_CONTENT else min(screenWidthPx() - dp(32f), dp(MAX_WIDTH_DP)),
     ViewGroup.LayoutParams.WRAP_CONTENT,
   )
 
@@ -156,7 +170,7 @@ class ToastDialogHost(
       clipToPadding = false
       val padding = dp(SHADOW_PADDING_DP)
       setPadding(padding, padding, padding, padding)
-      addView(view, cardLayoutParams())
+      addView(view, cardLayoutParams(config))
     }
     val dialog = Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar)
 
@@ -331,7 +345,8 @@ class ToastDialogHost(
     entry.hasEntered = true
     val targetY = entry.restingY
     // Sonner enters from 20pt above at the top and 50pt below elsewhere.
-    val startY = targetY + when (entry.config.position) {
+    if (entry.config.island) entry.view.revealIsland()
+    val startY = if (entry.config.island) targetY else targetY + when (entry.config.position) {
       "top-center" -> -dp(20f)
       "bottom-center" -> -dp(50f)
       else -> dp(50f)
@@ -403,7 +418,8 @@ class ToastDialogHost(
       it !== entry && !it.dismissing && it.config.position == entry.config.position
     }
     val swipedVertically = startY != entry.restingY
-    val distance = dp(if (hasSiblings && !swipedVertically) 8f else 150f)
+    val collapse = entry.config.island && startX == 0 && !swipedVertically
+    val distance = dp(if (hasSiblings && !swipedVertically || collapse) 8f else 150f)
     val direction = when {
       startY < entry.restingY -> -1
       startY > entry.restingY -> 1
@@ -429,6 +445,10 @@ class ToastDialogHost(
         x = lerp(startX, targetX, fraction),
         y = startY + (direction * distance * fraction).roundToInt(),
       )
+      if (collapse) {
+        entry.view.scaleX = 1f - fraction * 0.36f
+        entry.view.scaleY = 1f - fraction * 0.24f
+      }
       entry.container.alpha = startAlpha * (1f - fraction)
     }
 

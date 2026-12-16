@@ -3,7 +3,12 @@ export { ToastHost } from './ToastHost';
 export { fontIcon } from './resolve';
 
 export type {
+  DuplicateBehavior,
   PromiseOptions,
+  ToastPreset,
+  ToastProgressOptions,
+  ToastProgressStyle,
+  ToastUpdate,
   ToastAction,
   ToastFontIcon,
   ToastHaptic,

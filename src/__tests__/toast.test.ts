@@ -3,6 +3,7 @@ import { beforeEach, expect, it, jest } from '@jest/globals';
 import NativeSuperToast from '../NativeSuperToast';
 
 import type { NativeToastEvent, NativeToastOptions } from '../NativeSuperToast';
+import { setToastHostConfig } from '../resolve';
 import { toast } from '../toast';
 
 type Listener = (event: NativeToastEvent) => void;
@@ -15,6 +16,7 @@ jest.mock('../NativeSuperToast', () => {
       listeners,
       show: jest.fn(),
       dismiss: jest.fn(),
+      setProgress: jest.fn(),
       wiggle: jest.fn(),
       onToastEvent: (listener: Listener) => {
         listeners.add(listener);
@@ -28,6 +30,7 @@ const mockNative = NativeSuperToast as unknown as {
   listeners: Set<Listener>;
   show: jest.Mock<(options: NativeToastOptions) => void>;
   dismiss: jest.Mock<(id: string | null) => void>;
+  setProgress: jest.Mock<(id: string, value: number) => void>;
   wiggle: jest.Mock<(id: string) => void>;
 };
 
@@ -45,7 +48,9 @@ function lastShown(): NativeToastOptions {
 const settlePromises = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
+  setToastHostConfig({});
   toast.dismiss();
+  mockNative.setProgress.mockClear();
   mockNative.show.mockClear();
   mockNative.dismiss.mockClear();
   mockNative.wiggle.mockClear();
@@ -239,4 +244,104 @@ it('keeps automatic promise feedback silent until settlement', async () => {
     haptic: 'success',
     iconAnimationDurationMs: 1000,
   });
+});
+
+it('updates progress without replacing the native card and restores normal timing on completion', () => {
+  const onDismiss = jest.fn();
+  const id = toast.progress('Upload', {
+    progress: -1,
+    progressStyle: 'ring',
+    description: 'Video',
+    onDismiss,
+  });
+  expect(lastShown()).toMatchObject({
+    progress: 0,
+    progressStyle: 'ring',
+    duration: 0,
+  });
+  expect(toast.update(id, { progress: 1.2 })).toBe(id);
+  expect(mockNative.setProgress).toHaveBeenCalledWith(String(id), 1);
+  expect(mockNative.show).toHaveBeenCalledTimes(1);
+  toast.update(id, { title: 'Processing' });
+  expect(lastShown()).toMatchObject({
+    title: 'Processing',
+    description: 'Video',
+    progress: 1,
+  });
+  toast.update(id, { variant: 'success', title: 'Done' });
+  expect(lastShown()).toMatchObject({
+    progress: -1,
+    variant: 'success',
+    duration: 4000,
+  });
+  toast.dismiss(id);
+  expect(onDismiss).toHaveBeenCalledWith(id);
+  expect(toast.update(id, { progress: 0.1 })).toBeUndefined();
+  expect(mockNative.setProgress).toHaveBeenCalledTimes(1);
+});
+
+it('counts a burst quietly, scopes by position, and starts over after dismissal', () => {
+  setToastHostConfig({
+    duplicateBehavior: 'count',
+    haptic: true,
+    animatedIcons: true,
+  });
+  const id = toast.error('Offline');
+  expect(toast.error('Offline')).toBe(id);
+  toast.error('Offline');
+  expect(lastShown()).toMatchObject({
+    title: 'Offline ×3',
+    haptic: 'none',
+    iconAnimationDurationMs: 0,
+  });
+  expect(toast.error('Offline', { position: 'bottom-center' })).not.toBe(id);
+  expect(toast.info('Offline')).not.toBe(id);
+  toast.dismiss(id);
+  expect(toast.error('Offline')).not.toBe(id);
+});
+
+it('ignores duplicates inside the sliding window and respects explicit IDs', () => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  try {
+    setToastHostConfig({ duplicateBehavior: 'ignore', duplicateWindow: 100 });
+    const id = toast('Hi');
+    now.mockReturnValue(1090);
+    expect(toast('Hi')).toBe(id);
+    now.mockReturnValue(1150);
+    expect(toast('Hi')).toBe(id);
+    expect(mockNative.show).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(1250);
+    expect(toast('Hi')).not.toBe(id);
+    expect(toast('Hi', { id: 'explicit' })).toBe('explicit');
+    expect(toast.loading('Hi')).not.toBe(toast.loading('Hi'));
+  } finally {
+    now.mockRestore();
+  }
+});
+
+it('replaces keyed content and wiggles the existing card', () => {
+  const id = toast('Retrying', { dedupeKey: 'sync' });
+  expect(
+    toast.error('Offline', { dedupeKey: 'sync', duplicateBehavior: 'replace' })
+  ).toBe(id);
+  expect(lastShown()).toMatchObject({ variant: 'error', title: 'Offline' });
+  toast.error('Offline again', {
+    dedupeKey: 'sync',
+    duplicateBehavior: 'wiggle',
+  });
+  expect(mockNative.wiggle).toHaveBeenCalledWith(String(id));
+  expect(lastShown().title).toBe('Offline');
+  expect(toast('Same')).not.toBe(toast('Same'));
+});
+
+it('keeps promise settlement through partial edits and ignores a superseded promise', async () => {
+  const messages = { loading: 'Loading', success: 'Done', error: 'Error' };
+  const id = toast.promise(Promise.resolve(), messages);
+  toast.update(id, { description: 'Edited' });
+  await settlePromises();
+  expect(lastShown().title).toBe('Done');
+  toast.promise(Promise.resolve(), { ...messages, id });
+  toast.error('Cancelled', { id });
+  await settlePromises();
+  expect(lastShown().title).toBe('Cancelled');
 });

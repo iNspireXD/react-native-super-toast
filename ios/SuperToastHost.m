@@ -183,6 +183,62 @@ static CGRect SuperToastKeyboardFrame;
 
 @end
 
+#pragma mark - Island
+
+// A separate shell keeps text and icons at their native size during a resize.
+@interface SuperToastIsland : UIView
+@property (nonatomic) CGRect collapsedFrame;
+- (void)presentInBounds:(CGRect)bounds lift:(CGFloat)lift style:(SuperToastBoxStyle *)style;
+- (void)collapse;
+@end
+
+@implementation SuperToastIsland
+
+- (void)presentInBounds:(CGRect)bounds lift:(CGFloat)lift style:(SuperToastBoxStyle *)style
+{
+  CGFloat width = bounds.size.width;
+  CGFloat height = bounds.size.height + lift;
+  CGRect target = CGRectMake(0, -lift, width, height);
+  CGFloat seedWidth = MIN(126, width * 0.72);
+  self.collapsedFrame = CGRectMake((width - seedWidth) / 2, lift > 0 ? -lift : 0, seedWidth, 36);
+  self.backgroundColor = style.backgroundColor;
+  self.layer.borderWidth = style.borderWidth;
+  self.layer.borderColor = style.borderColor.CGColor;
+  self.layer.cornerCurve = kCACornerCurveContinuous;
+  self.userInteractionEnabled = NO;
+  if (CGRectEqualToRect(self.frame, target) && self.layer.cornerRadius == MIN(style.borderRadius, height / 2)) {
+    return;
+  }
+  if (CGRectIsEmpty(self.bounds)) {
+    self.frame = self.collapsedFrame;
+    self.layer.cornerRadius = 18;
+    self.layer.shadowOffset = CGSizeMake(0, 5);
+    self.layer.shadowRadius = 12;
+    self.layer.shadowOpacity = 0.17;
+  } else {
+    // The parent has already adopted the new width. Keep our old width centered.
+    self.center = CGPointMake(width / 2, self.center.y);
+  }
+  void (^expand)(void) = ^{
+    self.frame = target;
+    self.layer.cornerRadius = MIN(style.borderRadius, height / 2);
+  };
+  if (UIAccessibilityIsReduceMotionEnabled()) {
+    expand();
+  } else {
+    [UIView animateWithDuration:0.52 delay:0 usingSpringWithDamping:0.84 initialSpringVelocity:0
+                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+                     animations:expand completion:nil];
+  }
+}
+
+- (void)collapse
+{
+  self.frame = self.collapsedFrame;
+  self.layer.cornerRadius = 18;
+}
+@end
+
 #pragma mark - Entry
 
 @interface SuperToastEntry : NSObject
@@ -192,6 +248,7 @@ static CGRect SuperToastKeyboardFrame;
 /** Carries swipe motion. */
 @property (nonatomic, strong) UIView *swipeView;
 @property (nonatomic, strong) SuperToastView *card;
+@property (nonatomic, strong, nullable) SuperToastIsland *island;
 @property (nonatomic) CGFloat measuredWidth;
 @property (nonatomic) CGFloat height;
 
@@ -307,6 +364,11 @@ static CGRect SuperToastKeyboardFrame;
   }
 }
 
+- (void)setProgress:(CGFloat)progress forToast:(NSString *)toastId
+{
+  [[self activeEntryWithId:toastId].card updateProgress:progress];
+}
+
 - (void)wiggle:(NSString *)toastId
 {
   [[self activeEntryWithId:toastId].card wiggle];
@@ -325,6 +387,8 @@ static CGRect SuperToastKeyboardFrame;
 - (void)update:(SuperToastEntry *)entry config:(SuperToastConfig *)config
 {
   SuperToastStopAnimator(entry.swipeAnimator);
+  BOOL morph = (config.island || entry.config.progress >= 0) && !UIAccessibilityIsReduceMotionEnabled();
+  UIView *previous = morph ? [entry.card snapshotViewAfterScreenUpdates:NO] : nil;
   [entry.card removeFromSuperview];
   entry.swipeView.transform = CGAffineTransformIdentity;
   entry.swipeView.alpha = 1;
@@ -337,6 +401,27 @@ static CGRect SuperToastKeyboardFrame;
   [self scheduleTimer:entry delay:config.duration];
   [self evictOverflow:config];
   [self layout];
+  if (morph) {
+    UIView *card = entry.card;
+    if (previous) {
+      previous.center = card.center;
+      previous.userInteractionEnabled = NO;
+      [entry.swipeView insertSubview:previous belowSubview:card];
+      [UIView animateWithDuration:0.14 animations:^{
+        previous.alpha = 0;
+      } completion:^(BOOL finished) {
+        [previous removeFromSuperview];
+      }];
+    }
+    card.alpha = 0;
+    card.transform = CGAffineTransformMakeTranslation(0, 5);
+    [UIView animateWithDuration:0.24 delay:0.06
+                        options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
+      card.alpha = 1;
+      card.transform = CGAffineTransformIdentity;
+    } completion:nil];
+  }
   [self announce:entry];
 }
 
@@ -547,8 +632,14 @@ static CGRect SuperToastKeyboardFrame;
   // never key, so its safe area does not include it.
   safeArea.bottom = MAX(safeArea.bottom, [self keyboardOverlapInContainer:container]);
   CGFloat width = MIN(bounds.size.width - kHorizontalMargin * 2, kMaxWidth);
+  // Only the front, unoffset portrait island can extend into the sensor area.
+  // Keep the interactive row below the safe area and clear of status items.
+  BOOL dock = front.config.island && [position isEqualToString:kTop] &&
+      !front.config.offset && safeArea.top >= 59 && bounds.size.width < bounds.size.height &&
+      container.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
   for (SuperToastEntry *entry in active) {
-    [self measure:entry width:width];
+    CGFloat limit = dock && entry == front ? MIN(width, MAX(184, bounds.size.width - 198)) : width;
+    [self measure:entry width:limit];
   }
 
   BOOL stacking = front.config.enableStacking && ![_expandedPositions containsObject:position];
@@ -569,6 +660,18 @@ static CGRect SuperToastKeyboardFrame;
       top = (safeArea.top + bounds.size.height - safeArea.bottom) / 2 + distance - frontHeight / 2;
     } else {
       top = safeArea.top + [self edgeOffset:entry.config inset:safeArea.top] + distance;
+    }
+    if (entry.config.island) {
+      BOOL attached = dock && depth == 0;
+      if (attached) top = safeArea.top - 6;
+      if (!entry.island) {
+        entry.island = [SuperToastIsland new];
+        [entry.swipeView insertSubview:entry.island atIndex:0];
+      }
+      [entry.island presentInBounds:entry.card.bounds lift:attached ? top - 11 : 0 style:entry.config.style];
+    } else if (entry.island) {
+      [entry.island removeFromSuperview];
+      entry.island = nil;
     }
     entry.restingY = top + height / 2;
 
@@ -593,6 +696,14 @@ static CGRect SuperToastKeyboardFrame;
     return;
   }
   entry.measuredWidth = width;
+  if (entry.config.fitContent) {
+    CGFloat natural = [entry.card systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].width;
+    if (entry.config.island) {
+      CGFloat minimum = entry.config.progress >= 0 || entry.config.toastDescription ? 248 : 182;
+      natural = MAX(minimum, natural);
+    }
+    width = MIN(width, ceil(natural));
+  }
   entry.height = [entry.card heightForWidth:width];
 
   CGRect frame = CGRectMake(0, 0, width, entry.height);
@@ -631,6 +742,20 @@ static CGRect SuperToastKeyboardFrame;
   CGFloat x = [self centerX];
 
   SuperToastStopAnimator(entry.animator);
+  if (entry.island && !UIAccessibilityIsReduceMotionEnabled()) {
+    slot.center = CGPointMake(x, targetY);
+    slot.alpha = 1;
+    UIView *card = entry.card;
+    card.alpha = 0;
+    card.transform = CGAffineTransformMakeTranslation(0, -7);
+    [UIView animateWithDuration:0.26 delay:0.12
+                        options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
+      card.alpha = 1;
+      card.transform = CGAffineTransformIdentity;
+    } completion:nil];
+    return;
+  }
   slot.center = CGPointMake(x, startY);
   slot.alpha = 0;
   [self animate:entry
@@ -753,7 +878,11 @@ static CGRect SuperToastKeyboardFrame;
   UIView *slot = entry.slot;
   slot.userInteractionEnabled = NO;
   SuperToastStopAnimator(entry.animator);
-  CGPoint target = CGPointMake(slot.center.x, slot.center.y + direction * distance);
+  BOOL collapse = entry.island && !UIAccessibilityIsReduceMotionEnabled();
+  CGPoint target = collapse ? slot.center : CGPointMake(slot.center.x, slot.center.y + direction * distance);
+  if (collapse) {
+    [UIView animateWithDuration:0.12 animations:^{ entry.card.alpha = 0; }];
+  }
 
   __weak SuperToastHost *weakSelf = self;
   __weak SuperToastEntry *weakEntry = entry;
@@ -762,6 +891,7 @@ static CGRect SuperToastKeyboardFrame;
           timing:SuperToastEaseInOutCubic()
          targetY:nil
       animations:^{
+        if (collapse) [entry.island collapse];
         slot.center = target;
         slot.alpha = 0;
       }

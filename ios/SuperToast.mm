@@ -77,6 +77,10 @@ static SuperToastConfig *SuperToastConfigFrom(NativeToastOptions &options)
 {
   SuperToastConfig *config = [SuperToastConfig new];
   config.toastId = options.id_();
+  config.progress = options.progress();
+  config.progressStyle = options.progressStyle() ?: @"bar";
+  config.fitContent = options.fitContent();
+  config.island = options.island();
   config.variant = options.variant() ?: @"default";
   config.title = options.title() ?: @"";
   config.toastDescription = SuperToastNonBlank(options.description());
@@ -146,6 +150,11 @@ RCT_EXPORT_MODULE(SuperToast)
 - (void)dismiss:(NSString *)toastId
 {
   [self.host dismiss:toastId];
+}
+
+- (void)setProgress:(NSString *)toastId progress:(double)progress
+{
+  [self.host setProgress:progress forToast:toastId];
 }
 
 - (void)wiggle:(NSString *)toastId

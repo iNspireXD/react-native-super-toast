@@ -62,6 +62,7 @@ function toNative(
 export const backend: ToastBackend = {
   show: (options) => NativeSuperToast.show(toNative(options)),
   dismiss: (id) => NativeSuperToast.dismiss(id),
+  setProgress: (id, progress) => NativeSuperToast.setProgress(id, progress),
   wiggle: (id) => NativeSuperToast.wiggle(id),
   addListener(listener) {
     const subscription = NativeSuperToast.onToastEvent((event) =>

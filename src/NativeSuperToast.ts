@@ -43,6 +43,10 @@ export type NativeToastButton = {
 export type NativeToastOptions = {
   id: string;
   variant: string;
+  fitContent: boolean;
+  island: boolean;
+  progress: number;
+  progressStyle: string;
   title: string;
   description?: string;
   icon?: NativeToastIcon;
@@ -80,6 +84,7 @@ export type NativeToastEvent = {
 export interface Spec extends TurboModule {
   show(options: NativeToastOptions): void;
   dismiss(id: string | null): void;
+  setProgress(id: string, progress: number): void;
   wiggle(id: string): void;
   readonly onToastEvent: CodegenTypes.EventEmitter<NativeToastEvent>;
 }

@@ -201,10 +201,93 @@ toast.dismiss(); // dismiss all
 `toast.loading` toasts stay visible until they are updated or dismissed. Pass
 `duration: Infinity` to keep any other toast visible.
 
+### Visual presets
+
+Choose a default on the host or override it for one toast.
+
+```tsx
+<ToastHost preset="pill" animatedIcons haptic="auto" />
+```
+
+```tsx
+toast.success('Copied', { preset: 'compact' });
+toast('Message archived', { preset: 'snackbar', action: { label: 'Undo', onClick: restore } });
+```
+
+| Preset | Appearance |
+| --- | --- |
+| `default` | Original full-width card |
+| `pill` | Rounded, content-sized capsule |
+| `compact` | Content-sized card with tighter padding |
+| `island` | Expanding black capsule with light text |
+| `banner` | Wide card with smaller corners |
+| `snackbar` | Dark card at the bottom unless a position is configured |
+| `minimal` | Content-sized card with narrow margins and small corners |
+| `glass` | Translucent background with a fine border, without platform blur |
+
+Explicit styles take precedence. On portrait iPhones with a tall top safe area,
+the foremost top-center island expands around the camera area. A custom top
+offset keeps it separate. Other positions and devices use a floating capsule.
+This is an in-app presentation and does not create a system Live Activity.
+Reuse the toast ID to transition between states. Bars span the content width
+and progress updates interpolate from the currently displayed value.
+
+### Progress and partial updates
+
+```tsx
+const id = toast.progress('Uploading video', {
+  progress: 0,
+  progressStyle: 'ring',
+  preset: 'island',
+});
+
+// In the upload callback
+toast.update(id, { progress: 0.65 });
+toast.update(id, { description: '65 MB of 100 MB' });
+
+// Once the server confirms completion
+toast.update(id, { title: 'Uploaded', variant: 'success', description: undefined });
+```
+
+Progress is a fraction clamped to 0–1. Choose `bar`, `ring`, `border`, or `none`
+for percentage only. The ring occupies the icon slot. A progress toast stays
+visible by default, even at 100%, until you change the variant or dismiss it.
+
+`toast.update(id, patch)` preserves omitted options and callbacks. Changing the
+variant clears progress unless the patch supplies it. Updates return the ID, or
+`undefined` if the toast is closed or unknown. Progress-only updates change the
+native indicator directly without resetting the timer or replaying feedback.
+
+### Repeated messages
+
+```tsx
+toast.error('Network unavailable', {
+  dedupeKey: 'network',
+  duplicateBehavior: 'count',
+  duplicateWindow: 3000,
+});
+```
+
+Matching uses position, variant, title, and description. A `dedupeKey` replaces
+the content match within a position. The window starts again on each match.
+Explicit IDs, loading states, and progress operations stay independent.
+
+| Behavior | When a matching toast is visible |
+| --- | --- |
+| `allow` | Create another toast (default) |
+| `ignore` | Return the existing ID without extending its display timer |
+| `replace` | Reuse the ID and replace content, callbacks, and options |
+| `count` | Append ×2, ×3, etc. and refresh the timer |
+| `wiggle` | Wiggle the original toast and refresh the timer |
+
 ## Toast options
 
 | Option                                                                                     | Type                                          | Description                                              |
 | ------------------------------------------------------------------------------------------ | --------------------------------------------- | -------------------------------------------------------- |
+| `preset` | `ToastPreset` | Override the visual preset. |
+| `progress`, `progressStyle` | `number`, `ToastProgressStyle` | Progress fraction and indicator. |
+| `duplicateBehavior`, `duplicateWindow` | `DuplicateBehavior`, `number` | Duplicate policy and window in milliseconds. |
+| `dedupeKey` | `string` | Group messages within one position. |
 | `id`                                                                                       | `string \| number`                            | Reuse an id to update a toast.                           |
 | `description`                                                                              | `string`                                      | Secondary text.                                          |
 | `icon`                                                                                     | `ToastIcon`                                   | Replaces the variant icon.                               |
@@ -227,6 +310,10 @@ toast.dismiss(); // dismiss all
 
 | Prop                      | Default        | Description                                                                             |
 | ------------------------- | -------------- | --------------------------------------------------------------------------------------- |
+| `preset` | `'default'` | Visual preset. |
+| `progressStyle` | `'bar'` | Default progress indicator. |
+| `duplicateBehavior` | `'allow'` | How repeated messages are handled. |
+| `duplicateWindow` | `3000` | Sliding match window in milliseconds. |
 | `position`                | `'top-center'` | Where toasts appear.                                                                    |
 | `theme`                   | `'system'`     | `'light'`, `'dark'`, or `'system'`.                                                     |
 | `richColors`              | `false`        | Tinted backgrounds for variants.                                                        |

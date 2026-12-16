@@ -8,6 +8,7 @@ import type {
   NativeToastOptions,
 } from './NativeSuperToast';
 import { resolveFeedback } from './feedback';
+import { clampProgress, presets } from './presets';
 import { palettes } from './theme';
 import type {
   ToastAction,
@@ -35,6 +36,40 @@ let toastHostConfig: ToastHostProps = {};
 
 export function setToastHostConfig(config: ToastHostProps): void {
   toastHostConfig = config;
+}
+
+function resolvePosition(options: ToastOptions): ToastPosition {
+  const preset = presets[options.preset ?? toastHostConfig.preset ?? 'default'];
+  return (
+    options.position ??
+    toastHostConfig.position ??
+    preset.position ??
+    toastDefaults.position
+  );
+}
+
+export function duplicatePolicy(
+  title: string,
+  variant: ToastVariant,
+  options: ToastOptions
+) {
+  // Explicit IDs and independent async operations own their own lifecycle.
+  const canGroup =
+    options.id === undefined &&
+    variant !== 'loading' &&
+    options.progress === undefined;
+  return {
+    identity: canGroup
+      ? JSON.stringify([
+          resolvePosition(options),
+          options.dedupeKey ?? [variant, title, options.description ?? ''],
+        ])
+      : undefined,
+    behavior:
+      options.duplicateBehavior ?? toastHostConfig.duplicateBehavior ?? 'allow',
+    windowMs:
+      options.duplicateWindow ?? toastHostConfig.duplicateWindow ?? 3000,
+  };
 }
 
 export function fontIcon(options: Omit<ToastFontIcon, 'type'>): ToastFontIcon {
@@ -178,22 +213,36 @@ export function resolveToast(
 ): NativeToastOptions {
   const config = toastHostConfig;
   const toastOptions = config.toastOptions ?? {};
-  const colors =
-    palettes[resolveScheme(options.invert ?? config.invert ?? false)];
+  const name = options.preset ?? config.preset ?? 'default';
+  const preset = presets[name];
+  const scheme = preset.dark
+    ? 'dark'
+    : resolveScheme(options.invert ?? config.invert ?? false);
+  const colors = palettes[scheme];
+  const progress =
+    options.progress === undefined ? -1 : clampProgress(options.progress);
+  const progressStyle = options.progressStyle ?? config.progressStyle ?? 'bar';
+  const island = name === 'island';
   const tone = variant === 'loading' ? 'info' : variant;
   const rich =
-    (options.richColors ?? config.richColors ?? false) && tone !== 'default'
+    !island &&
+    (options.richColors ?? config.richColors ?? false) &&
+    tone !== 'default'
       ? colors.rich[tone]
       : undefined;
 
   const iconColor =
     options.styles?.icon?.color ??
     rich?.foreground ??
-    (variant === 'loading'
-      ? colors.textSecondary
-      : tone === 'default'
-        ? colors.textPrimary
-        : colors[tone]);
+    (progress >= 0 && variant === 'loading'
+      ? island
+        ? '#64e6c4'
+        : colors.info
+      : variant === 'loading'
+        ? colors.textSecondary
+        : tone === 'default'
+          ? colors.textPrimary
+          : colors[tone]);
 
   const button = (
     action: ToastAction | undefined,
@@ -209,12 +258,17 @@ export function resolveToast(
         }
       : undefined;
 
-  const position =
-    options.position ?? config.position ?? toastDefaults.position;
+  const position = resolvePosition(options);
 
   return {
     id,
     variant,
+    island,
+    fitContent:
+      !!preset.fitContent &&
+      (island || !(progress >= 0 && progressStyle === 'bar')),
+    progress,
+    progressStyle,
     title,
     description: options.description || undefined,
     icon: normalizeIcon(options.icon ?? config.icons?.[variant as 'success']),
@@ -246,6 +300,16 @@ export function resolveToast(
         borderRadius: 16,
         padding: 16,
       },
+      preset.style,
+      name === 'glass'
+        ? {
+            backgroundColor:
+              scheme === 'dark'
+                ? 'rgba(24,19,19,0.88)'
+                : 'rgba(255,255,255,0.88)',
+          }
+        : undefined,
+      rich && { backgroundColor: rich.background, borderColor: rich.border },
       toastOptions.style,
       toastOptions[variant],
       options.style,

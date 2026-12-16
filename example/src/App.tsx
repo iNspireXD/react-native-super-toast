@@ -450,6 +450,35 @@ type DemoSection = {
   demos: Demo[];
 };
 
+// Keep the same toast through the transfer and its completion.
+function demoUpload(progressStyle: 'ring' | 'bar' | 'border' | 'none') {
+  const island = progressStyle === 'ring';
+  const id = toast.progress(island ? 'Uploading' : 'Uploading video', {
+    progress: 0,
+    progressStyle,
+    preset: island ? 'island' : 'default',
+  });
+  let step = 0;
+  const timer = setInterval(() => {
+    step++;
+    if (toast.update(id, { progress: step / 100 }) === undefined) {
+      clearInterval(timer);
+    } else if (step === 100) {
+      clearInterval(timer);
+      // Let the last interpolated segment and 100% label settle.
+      setTimeout(
+        () =>
+          toast.update(id, {
+            variant: 'success',
+            title: island ? 'Uploaded' : 'Upload complete',
+          }),
+        340
+      );
+    }
+  }, 50);
+  return id;
+}
+
 function useDemoSections(iconColor: string): DemoSection[] {
   const lastId = useRef<ToastId | null>(null);
   const bellImage = useMemo(
@@ -709,6 +738,77 @@ function useDemoSections(iconColor: string): DemoSection[] {
               }),
           },
         ],
+      },
+      {
+        title: 'PRESETS',
+        demos: (
+          [
+            'pill',
+            'compact',
+            'island',
+            'banner',
+            'snackbar',
+            'minimal',
+            'glass',
+          ] as const
+        ).map((preset) => ({
+          label: preset[0]!.toUpperCase() + preset.slice(1),
+          run: () => {
+            if (preset === 'island') {
+              return toast.promise(
+                new Promise<void>((resolve) => setTimeout(resolve, 1800)),
+                {
+                  id: 'island-preview',
+                  preset,
+                  loading: 'Saving changes',
+                  success: 'Saved',
+                  error: 'Try again',
+                }
+              );
+            }
+            if (preset === 'snackbar') {
+              return toast('Message archived', {
+                preset,
+                position: 'bottom-center',
+                action: {
+                  label: 'Undo',
+                  onClick: () => toast.success('Restored'),
+                },
+              });
+            }
+            return toast.success('Changes saved', { preset });
+          },
+        })),
+      },
+      {
+        title: 'PROGRESS',
+        demos: (['bar', 'ring', 'border', 'none'] as const).map(
+          (progressStyle) => ({
+            label:
+              progressStyle === 'none'
+                ? 'Percentage only'
+                : 'Upload · ' + progressStyle,
+            run: () => demoUpload(progressStyle),
+          })
+        ),
+      },
+      {
+        title: 'DUPLICATES · TAP REPEATEDLY',
+        demos: (['allow', 'ignore', 'count', 'wiggle', 'replace'] as const).map(
+          (duplicateBehavior) => ({
+            label:
+              duplicateBehavior[0]!.toUpperCase() + duplicateBehavior.slice(1),
+            run: () =>
+              toast.error('Connection lost', {
+                duplicateBehavior,
+                dedupeKey: duplicateBehavior,
+                description:
+                  duplicateBehavior === 'replace'
+                    ? new Date().toLocaleTimeString()
+                    : undefined,
+              }),
+          })
+        ),
       },
       {
         title: 'MULTIPLE',

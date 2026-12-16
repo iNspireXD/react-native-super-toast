@@ -200,3 +200,44 @@ it('keeps icons static when only a speed is configured', () => {
       .iconAnimationDurationMs
   ).toBe(600);
 });
+
+it('fits compact presets to content, reserves room for bars and respects overrides', () => {
+  setToastHostConfig({ preset: 'island' });
+  expect(resolveToast('1', 'Saved', 'success', {})).toMatchObject({
+    fitContent: true,
+    style: { backgroundColor: '#000000' },
+    titleStyle: { color: '#ffffff' },
+  });
+  expect(
+    resolveToast('1', 'Saved', 'success', {
+      preset: 'pill',
+      style: { borderRadius: 9 },
+    })
+  ).toMatchObject({
+    fitContent: true,
+    style: { borderRadius: 9 },
+  });
+  expect(
+    resolveToast('1', 'Uploading', 'loading', { progress: 0.3 })
+  ).toMatchObject({
+    progressStyle: 'bar',
+    island: true,
+    fitContent: true,
+    iconColor: '#64e6c4',
+  });
+  expect(
+    resolveToast('1', 'Upload', 'loading', { preset: 'pill', progress: 0.5 })
+  ).toMatchObject({
+    island: false,
+    fitContent: false,
+  });
+  expect(
+    resolveToast('1', 'Archived', 'default', { preset: 'snackbar' }).position
+  ).toBe('bottom-center');
+  expect(
+    resolveToast('1', 'Archived', 'default', {
+      preset: 'snackbar',
+      position: 'center',
+    }).position
+  ).toBe('center');
+});

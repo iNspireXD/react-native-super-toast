@@ -19,6 +19,7 @@ export type ToastEventListener = (event: ToastEvent) => void;
 export type ToastBackend = {
   show(options: NativeToastOptions): void;
   dismiss(id: string | null): void;
+  setProgress(id: string, progress: number): void;
   wiggle(id: string): void;
   addListener(listener: ToastEventListener): () => void;
 };
