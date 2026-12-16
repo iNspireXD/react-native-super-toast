@@ -490,3 +490,17 @@ it('updates live activities without losing their previous description', () => {
   toast.success('Arrived', { id: 'ride' });
   expect(lastShown().duration).toBe(4000);
 });
+
+it('normalizes an avatar into a round native image', () => {
+  toast.message('Sam', {
+    avatar: { uri: 'file:///avatar.png' },
+    avatarSize: 40,
+    description: 'Hello',
+  });
+  expect(lastShown().icon).toMatchObject({
+    type: 'image',
+    width: 40,
+    height: 40,
+    cornerRadius: 20,
+  });
+});

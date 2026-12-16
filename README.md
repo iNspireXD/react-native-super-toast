@@ -621,3 +621,9 @@ variant settings, which override client defaults.
 `toast.live('ride', { title: 'Arriving', progress: 0.9 })` creates or updates a
 persistent in-app activity. Reuse the ID for partial updates. End it with
 `toast.success('Arrived', { id: 'ride' })` or `toast.dismiss('ride')`.
+
+### Message notifications
+
+`toast.message('Sam', { avatar: { uri: photoUrl }, description: 'Hello' })`
+uses the native image loader and a circular 36-point avatar. Override
+`avatarSize` or add a standard toast action to open the conversation.

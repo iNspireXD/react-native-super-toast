@@ -18,6 +18,7 @@ export type {
   ToastProgressOptions,
   ToastProgressStyle,
   ToastUpdate,
+  MessageOptions,
   LiveToastOptions,
   UndoOptions,
   ToastAction,

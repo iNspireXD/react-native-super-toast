@@ -19,6 +19,7 @@ import type {
   ToastVariant,
   ToastProgressOptions,
   ToastUpdate,
+  MessageOptions,
   LiveToastOptions,
   UndoOptions,
 } from './types';
@@ -303,6 +304,25 @@ export function createToastController(
     });
   }
 
+  function message(
+    sender: string,
+    { avatar, avatarSize = 36, ...options }: MessageOptions = {}
+  ) {
+    const size = Math.max(1, avatarSize);
+    return show(sender, 'default', {
+      ...options,
+      icon: avatar
+        ? {
+            type: 'image',
+            source: avatar,
+            width: size,
+            height: size,
+            cornerRadius: size / 2,
+          }
+        : options.icon,
+    });
+  }
+
   function live(id: ToastId, options: LiveToastOptions) {
     const existing = entries.get(String(id));
     if (existing && !existing.closed) {
@@ -475,6 +495,7 @@ export function createToastController(
         show(title, 'loading', options),
       reset,
       dispose,
+      message,
       live,
       progress: showProgress,
       update,

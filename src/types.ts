@@ -211,6 +211,10 @@ export type ToastUpdate = Omit<ToastOptions, 'id'> & {
   title?: string;
   variant?: ToastVariant;
 };
+export type MessageOptions = ToastOptions & {
+  avatar?: ImageSourcePropType;
+  avatarSize?: number;
+};
 export type LiveToastOptions = Omit<ToastUpdate, 'duration'> & {
   title: string;
 };
