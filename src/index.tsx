@@ -12,6 +12,7 @@ export type {
   ToastUpdate,
   UndoOptions,
   ToastAction,
+  ToastAppearance,
   ToastAnimation,
   ToastMotion,
   ToastGestures,

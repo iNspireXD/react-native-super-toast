@@ -640,7 +640,21 @@ class ToastDialogHost(
   }
 
   private fun configureWindow(window: Window, config: ToastConfig) {
-    window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+    if (Build.VERSION.SDK_INT >= 31) {
+      val blur = config.blurIntensity > 0 && window.windowManager.isCrossWindowBlurEnabled
+      window.setBackgroundBlurRadius(if (blur) dp(config.blurIntensity * 0.4f) else 0)
+      if (blur) {
+        val surface = android.graphics.drawable.GradientDrawable().apply {
+          cornerRadius = dp(config.style.borderRadiusDp).toFloat()
+          setColor(Color.TRANSPARENT)
+        }
+        window.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(surface, dp(SHADOW_PADDING_DP)))
+      } else {
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+      }
+    } else {
+      window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+    }
     window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
     // Screen coordinates: the host adds system bar insets itself.
     window.addFlags(

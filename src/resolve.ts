@@ -249,6 +249,15 @@ export function resolveToast(
       ? { enter: animation, exit: animation }
       : animation;
   const island = name === 'island';
+  const appearance = { ...config.appearance, ...options.appearance };
+  const useBlur =
+    !island &&
+    (appearance.background
+      ? appearance.background === 'blur'
+      : name === 'glass');
+  const blurIntensity = useBlur
+    ? Math.max(0, Math.min(100, appearance.blurIntensity ?? 60))
+    : 0;
   const tone = variant === 'loading' ? 'info' : variant;
   const rich =
     !island &&
@@ -291,6 +300,8 @@ export function resolveToast(
     id,
     variant,
     island,
+    blurIntensity,
+    darkMaterial: scheme === 'dark',
     enterMotion: motion?.enter ?? 'default',
     exitMotion: motion?.exit ?? 'default',
     motionMs: Math.max(0, motion?.duration ?? 300),
@@ -337,7 +348,7 @@ export function resolveToast(
         padding: 16,
       },
       preset.style,
-      name === 'glass'
+      blurIntensity > 0
         ? {
             backgroundColor:
               scheme === 'dark'
@@ -346,6 +357,7 @@ export function resolveToast(
           }
         : undefined,
       rich && { backgroundColor: rich.background, borderColor: rich.border },
+      { borderRadius: appearance.borderRadius },
       toastOptions.style,
       toastOptions[variant],
       options.style,

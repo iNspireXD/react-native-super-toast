@@ -263,3 +263,13 @@ it('resolves card motion independently from icon timing and combines gesture ove
     resolveToast('2', 'Error', 'error', { animation: 'none' }).exitMotion
   ).toBe('none');
 });
+
+it('clamps glass intensity and preserves the solid island', () => {
+  setToastHostConfig({
+    appearance: { background: 'blur', blurIntensity: 110 },
+  });
+  expect(resolveToast('1', 'Hello', 'info', {}).blurIntensity).toBe(100);
+  expect(
+    resolveToast('1', 'Hello', 'info', { preset: 'island' }).blurIntensity
+  ).toBe(0);
+});

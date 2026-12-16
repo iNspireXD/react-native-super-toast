@@ -148,7 +148,13 @@ export type ToastAnimation =
   | ToastMotion
   | { enter?: ToastMotion; exit?: ToastMotion; duration?: number };
 
+export type ToastAppearance = {
+  background?: 'solid' | 'blur';
+  blurIntensity?: number;
+  borderRadius?: number;
+};
 type ToastDefaults = {
+  appearance?: ToastAppearance;
   animation?: ToastAnimation;
   gestures?: ToastGestures;
   preset?: ToastPreset;

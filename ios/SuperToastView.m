@@ -128,6 +128,22 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
       self.layer.shadowOpacity = 0;
     } else {
       SuperToastApplyBoxStyle(_contentView, config.style);
+      if (config.blurIntensity > 0) {
+        if (UIAccessibilityIsReduceTransparencyEnabled()) {
+          _contentView.backgroundColor = [config.style.backgroundColor colorWithAlphaComponent:1];
+        } else {
+          UIBlurEffectStyle material = config.blurIntensity > 70 ? UIBlurEffectStyleSystemThickMaterial :
+              config.blurIntensity < 35 ? UIBlurEffectStyleSystemThinMaterial : UIBlurEffectStyleSystemMaterial;
+          UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:material]];
+          blur.overrideUserInterfaceStyle = config.darkMaterial ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
+          blur.userInteractionEnabled = NO;
+          _contentView.clipsToBounds = YES;
+          _contentView.backgroundColor = UIColor.clearColor;
+          blur.contentView.backgroundColor = [config.style.backgroundColor colorWithAlphaComponent:0.32];
+          [_contentView addSubview:blur];
+          SuperToastPin(blur, _contentView, UIEdgeInsetsZero);
+        }
+      }
       if ([config.progressStyle isEqualToString:@"border"] && config.progress >= 0) {
         _contentView.layer.cornerCurve = kCACornerCurveCircular;
       }

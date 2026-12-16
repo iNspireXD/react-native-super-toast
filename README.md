@@ -223,7 +223,7 @@ toast('Message archived', { preset: 'snackbar', action: { label: 'Undo', onClick
 | `banner` | Wide card with smaller corners |
 | `snackbar` | Dark card at the bottom unless a position is configured |
 | `minimal` | Content-sized card with narrow margins and small corners |
-| `glass` | Translucent background with a fine border, without platform blur |
+| `glass` | Native material with a fine border and translucent fallback |
 
 Explicit styles take precedence. On portrait iPhones with a tall top safe area,
 the foremost top-center island expands around the camera area. A custom top
@@ -578,3 +578,10 @@ Choose `animation="fade"` or `animation={{ enter: 'spring', exit: 'fade', durati
 on the host or override it in a toast. Available names are `slide`, `spring`,
 `pop`, `fade`, `drop`, `zoom`, `expand`, `shake`, and `none`. These control the
 card independently of icon drawing. Leaving animation unset keeps preset motion.
+
+### Native materials
+
+The glass preset or `appearance={{ background: 'blur', blurIntensity: 60 }}`
+uses an iOS material or Android 12+ window blur when available. Intensity ranges
+from 0 to 100. Android falls back to a translucent surface when unavailable.
+iOS Reduce Transparency uses an opaque surface. Islands keep a solid shell.
