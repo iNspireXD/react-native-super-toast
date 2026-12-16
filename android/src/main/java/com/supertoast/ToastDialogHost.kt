@@ -372,16 +372,42 @@ class ToastDialogHost(
     entry.hasEntered = true
     val targetY = entry.restingY
     // Sonner enters from 20pt above at the top and 50pt below elsewhere.
-    if (entry.config.island) entry.view.revealIsland()
-    val startY = if (entry.config.island) targetY else targetY + when (entry.config.position) {
+    val motion = entry.config.enterMotion
+    if (motion == "none" || entry.config.motionMs == 0f) {
+      entry.view.alpha = 1f
+      setWindowPosition(window, x = 0, y = targetY)
+      return
+    }
+    if (entry.config.island && motion == "default") entry.view.revealIsland()
+    if (motion != "default" && motion != "slide") {
+      val view = entry.view
+      when (motion) {
+        "zoom", "pop", "expand" -> {
+          view.scaleX = when (motion) { "zoom" -> 0.55f; "expand" -> 0.45f; else -> 0.82f }
+          view.scaleY = if (motion == "expand") 0.9f else view.scaleX
+        }
+        "shake" -> view.translationX = -dp(14f).toFloat()
+      }
+      val animator = view.animate().scaleX(1f).scaleY(1f).translationX(0f)
+        .setDuration(entry.config.motionMs.toLong())
+      animator.setInterpolator(android.view.animation.OvershootInterpolator(if (motion == "shake") 5f else 1.3f))
+      animator.start()
+    }
+    val startY = when {
+      motion == "drop" -> targetY - dp(90f)
+      motion == "spring" -> targetY - dp(28f)
+      entry.config.island || (motion != "default" && motion != "slide") -> targetY
+      else -> targetY + when (entry.config.position) {
       "top-center" -> -dp(20f)
       "bottom-center" -> -dp(50f)
       else -> dp(50f)
+      }
     }
     val view = entry.view
     setWindowPosition(window, x = 0, y = startY)
 
-    animate(entry, ENTER_MS, easeOutQuart, targetY) { fraction ->
+    val easing = if (motion == "spring") android.view.animation.OvershootInterpolator(1.4f) else easeOutQuart
+    animate(entry, entry.config.motionMs.toLong(), easing, targetY) { fraction ->
       setWindowPosition(window, y = lerp(startY, targetY, fraction))
       view.alpha = fraction
     }
@@ -445,8 +471,15 @@ class ToastDialogHost(
       it !== entry && !it.dismissing && it.config.position == entry.config.position
     }
     val swipedVertically = startY != entry.restingY
+    val motion = entry.config.exitMotion
+    if (motion == "none" || entry.config.motionMs == 0f) {
+      removeEntry(entry, emitRemoved = true)
+      layoutIfPossible()
+      return
+    }
     val collapse = entry.config.island && startX == 0 && !swipedVertically
-    val distance = dp(if (hasSiblings && !swipedVertically || collapse) 8f else 150f)
+    val shrink = motion in listOf("expand", "pop", "zoom")
+    val distance = if (shrink || motion == "fade") 0 else dp(if ((hasSiblings && !swipedVertically) || collapse) 8f else 150f)
     val direction = when {
       startY < entry.restingY -> -1
       startY > entry.restingY -> 1
@@ -462,7 +495,7 @@ class ToastDialogHost(
     setTouchable(window, false)
     animate(
       entry,
-      EXIT_MS,
+      entry.config.motionMs.toLong(),
       easeInOutCubic,
       targetY = null,
       onEnd = { removeEntry(entry, emitRemoved = true) },
@@ -472,7 +505,7 @@ class ToastDialogHost(
         x = lerp(startX, targetX, fraction),
         y = startY + (direction * distance * fraction).roundToInt(),
       )
-      if (collapse) {
+      if (collapse || shrink) {
         entry.view.scaleX = 1f - fraction * 0.36f
         entry.view.scaleY = 1f - fraction * 0.24f
       }
@@ -888,7 +921,6 @@ class ToastDialogHost(
     private val POSITIONS = listOf("top-center", "bottom-center", "center")
 
     private const val ENTER_MS = 300L
-    private const val EXIT_MS = 300L
     private const val REFLOW_MS = 400L
     private const val SWIPE_RESTORE_MS = 250L
 

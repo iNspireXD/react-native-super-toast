@@ -241,3 +241,25 @@ it('fits compact presets to content, reserves room for bars and respects overrid
     }).position
   ).toBe('center');
 });
+
+it('resolves card motion independently from icon timing and combines gesture overrides', () => {
+  setToastHostConfig({
+    animation: { enter: 'spring', exit: 'fade', duration: 420 },
+    gestures: { pauseOnTouch: true, rubberBand: false },
+  });
+  expect(
+    resolveToast('1', 'Saved', 'success', {
+      gestures: { hapticOnThreshold: true },
+    })
+  ).toMatchObject({
+    enterMotion: 'spring',
+    exitMotion: 'fade',
+    motionMs: 420,
+    pauseOnTouch: true,
+    thresholdHaptic: true,
+    rubberBand: false,
+  });
+  expect(
+    resolveToast('2', 'Error', 'error', { animation: 'none' }).exitMotion
+  ).toBe('none');
+});

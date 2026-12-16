@@ -81,6 +81,9 @@ static SuperToastConfig *SuperToastConfigFrom(NativeToastOptions &options)
   config.progressStyle = options.progressStyle() ?: @"bar";
   config.fitContent = options.fitContent();
   config.island = options.island();
+  config.motionMs = options.motionMs();
+  config.exitMotion = options.exitMotion() ?: @"";
+  config.enterMotion = options.enterMotion() ?: @"";
   config.longPressEnabled = options.longPressEnabled();
   config.swipeEnabled = options.swipeEnabled();
   config.rubberBand = options.rubberBand();

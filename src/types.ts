@@ -134,7 +134,22 @@ export type ToastGestures = {
   longPressToExpand?: boolean;
 };
 
+export type ToastMotion =
+  | 'slide'
+  | 'spring'
+  | 'pop'
+  | 'fade'
+  | 'drop'
+  | 'zoom'
+  | 'expand'
+  | 'shake'
+  | 'none';
+export type ToastAnimation =
+  | ToastMotion
+  | { enter?: ToastMotion; exit?: ToastMotion; duration?: number };
+
 type ToastDefaults = {
+  animation?: ToastAnimation;
   gestures?: ToastGestures;
   preset?: ToastPreset;
   duplicateBehavior?: DuplicateBehavior;

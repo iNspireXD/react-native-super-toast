@@ -45,6 +45,9 @@ export type NativeToastOptions = {
   variant: string;
   fitContent: boolean;
   island: boolean;
+  motionMs: number;
+  exitMotion: string;
+  enterMotion: string;
   longPressEnabled: boolean;
   swipeEnabled: boolean;
   rubberBand: boolean;

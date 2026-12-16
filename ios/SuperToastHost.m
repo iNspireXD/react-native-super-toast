@@ -38,8 +38,18 @@ static void SuperToastPlayHaptic(NSString *kind)
   }
 }
 
+static CGAffineTransform SuperToastMotion(NSString *name)
+{
+  if ([name isEqual:@"zoom"]) return CGAffineTransformMakeScale(0.55, 0.55);
+  if ([name isEqual:@"pop"]) return CGAffineTransformMakeScale(0.82, 0.82);
+  if ([name isEqual:@"expand"]) return CGAffineTransformMakeScale(0.45, 0.9);
+  if ([name isEqual:@"spring"]) return CGAffineTransformMakeTranslation(0, -28);
+  if ([name isEqual:@"drop"]) return CGAffineTransformMakeTranslation(0, -90);
+  if ([name isEqual:@"shake"]) return CGAffineTransformMakeTranslation(-14, 0);
+  return CGAffineTransformIdentity;
+}
+
 static const NSTimeInterval kEnterDuration = 0.3;
-static const NSTimeInterval kExitDuration = 0.3;
 static const NSTimeInterval kReflowDuration = 0.4;
 static const NSTimeInterval kSwipeRestoreDuration = 0.25;
 static const NSTimeInterval kSwipeExitDuration = 0.2;
@@ -756,7 +766,23 @@ static CGRect SuperToastKeyboardFrame;
   CGFloat x = [self centerX];
 
   SuperToastStopAnimator(entry.animator);
-  if (entry.island && !UIAccessibilityIsReduceMotionEnabled()) {
+  NSString *motion = UIAccessibilityIsReduceMotionEnabled() ? @"none" : entry.config.enterMotion;
+  if ([motion isEqual:@"none"] || entry.config.motionMs == 0) {
+    slot.center = CGPointMake(x, targetY);
+    slot.alpha = 1;
+    return;
+  }
+  if (![motion isEqual:@"default"] && ![motion isEqual:@"slide"]) {
+    startY = targetY;
+    UIView *card = entry.card;
+    card.transform = SuperToastMotion(motion);
+    CGFloat damping = [motion isEqual:@"shake"] ? 0.22 : [motion isEqual:@"spring"] ? 0.62 : 0.82;
+    [UIView animateWithDuration:entry.config.motionMs / 1000 delay:0 usingSpringWithDamping:damping
+          initialSpringVelocity:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+      card.transform = CGAffineTransformIdentity;
+    } completion:nil];
+  }
+  if (entry.island && [motion isEqual:@"default"]) {
     slot.center = CGPointMake(x, targetY);
     slot.alpha = 1;
     UIView *card = entry.card;
@@ -773,7 +799,7 @@ static CGRect SuperToastKeyboardFrame;
   slot.center = CGPointMake(x, startY);
   slot.alpha = 0;
   [self animate:entry
-        duration:kEnterDuration
+        duration:entry.config.motionMs / 1000
           timing:SuperToastEaseOutQuart()
          targetY:@(targetY)
       animations:^{
@@ -892,7 +918,14 @@ static CGRect SuperToastKeyboardFrame;
   UIView *slot = entry.slot;
   slot.userInteractionEnabled = NO;
   SuperToastStopAnimator(entry.animator);
-  BOOL collapse = entry.island && !UIAccessibilityIsReduceMotionEnabled();
+  NSString *motion = UIAccessibilityIsReduceMotionEnabled() ? @"none" : entry.config.exitMotion;
+  if ([motion isEqual:@"none"] || entry.config.motionMs == 0) {
+    [self removeEntry:entry emitRemoved:YES];
+    [self layout];
+    return;
+  }
+  BOOL collapse = entry.island && [motion isEqual:@"default"];
+  if (![motion isEqual:@"default"] && ![motion isEqual:@"slide"]) distance = 0;
   CGPoint target = collapse ? slot.center : CGPointMake(slot.center.x, slot.center.y + direction * distance);
   if (collapse) {
     [UIView animateWithDuration:0.12 animations:^{ entry.card.alpha = 0; }];
@@ -901,11 +934,12 @@ static CGRect SuperToastKeyboardFrame;
   __weak SuperToastHost *weakSelf = self;
   __weak SuperToastEntry *weakEntry = entry;
   [self animate:entry
-        duration:kExitDuration
+        duration:entry.config.motionMs / 1000
           timing:SuperToastEaseInOutCubic()
          targetY:nil
       animations:^{
         if (collapse) [entry.island collapse];
+        else entry.card.transform = SuperToastMotion(motion);
         slot.center = target;
         slot.alpha = 0;
       }

@@ -571,3 +571,10 @@ on any timed toast. Explicit upload progress takes precedence over a countdown.
 Configure `gestures` on a toast or host. Set `pauseOnTouch`, `hapticOnThreshold`,
 or `longPressToExpand` to true to opt in. Set `rubberBand` or `swipeToDismiss`
 to false to disable either behavior. The `onLongPress` callback leaves the toast open.
+
+### Card motion
+
+Choose `animation="fade"` or `animation={{ enter: 'spring', exit: 'fade', duration: 350 }}`
+on the host or override it in a toast. Available names are `slide`, `spring`,
+`pop`, `fade`, `drop`, `zoom`, `expand`, `shake`, and `none`. These control the
+card independently of icon drawing. Leaving animation unset keeps preset motion.

@@ -243,6 +243,11 @@ export function resolveToast(
         ? 'none'
         : options.countdown
       : (options.progressStyle ?? config.progressStyle ?? 'bar');
+  const animation = options.animation ?? config.animation;
+  const motion =
+    typeof animation === 'string'
+      ? { enter: animation, exit: animation }
+      : animation;
   const island = name === 'island';
   const tone = variant === 'loading' ? 'info' : variant;
   const rich =
@@ -286,6 +291,9 @@ export function resolveToast(
     id,
     variant,
     island,
+    enterMotion: motion?.enter ?? 'default',
+    exitMotion: motion?.exit ?? 'default',
+    motionMs: Math.max(0, motion?.duration ?? 300),
     pauseOnTouch: gestures.pauseOnTouch ?? false,
     swipeEnabled: gestures.swipeToDismiss ?? true,
     rubberBand: gestures.rubberBand ?? true,
