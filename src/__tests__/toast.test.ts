@@ -1,6 +1,7 @@
 import { createToastController } from '../controller';
 import { beforeEach, expect, it, jest } from '@jest/globals';
 
+import { createToast } from '../createToast';
 import NativeSuperToast from '../NativeSuperToast';
 
 import type { NativeToastEvent, NativeToastOptions } from '../NativeSuperToast';
@@ -456,4 +457,19 @@ it('isolates custom renderers, resets timers, and detaches listeners', () => {
   custom.dispose();
   expect(off).toHaveBeenCalledTimes(1);
   expect(custom.getActive()).toEqual([]);
+});
+
+it('layers configured variant defaults without changing the host', () => {
+  const connection = createToast({
+    defaults: { duration: 600 },
+    variants: { online: { variant: 'success', preset: 'pill' } },
+  });
+  connection.show('Connected', { variant: 'online' });
+  expect(lastShown()).toMatchObject({
+    variant: 'success',
+    duration: 600,
+    fitContent: true,
+  });
+  toast('Other');
+  expect(lastShown().duration).toBe(4000);
 });

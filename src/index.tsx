@@ -1,3 +1,4 @@
+export { createToast } from './createToast';
 export { createToastController } from './controller';
 export type {
   ToastBackend,

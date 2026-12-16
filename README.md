@@ -602,3 +602,16 @@ through `addListener`. Emit `removed` when a card leaves the renderer.
 `controller.reset()` clears pending and visible cards without callbacks.
 `controller.dispose()` also unregisters the renderer. Use it only on controllers
 you own. The package entry point still requires the native module.
+
+### Configured clients and custom variants
+
+```tsx
+const connection = createToast({
+  defaults: { duration: 2500 },
+  variants: { online: { variant: 'success', preset: 'pill' } },
+});
+connection.show('Connected', { variant: 'online' });
+```
+
+Clients share the native host, lifecycle and IDs. Per-call options override the
+variant settings, which override client defaults.
