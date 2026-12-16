@@ -280,10 +280,144 @@ Explicit IDs, loading states, and progress operations stay independent.
 | `count` | Append ×2, ×3, etc. and refresh the timer |
 | `wiggle` | Wiggle the original toast and refresh the timer |
 
+## Advanced usage
+
+### Lifecycle controls
+
+Use `toast.isActive(id)`, `toast.getState(id)`, and `toast.getActive()` to inspect
+open cards. `toast.pause(id)` and `toast.resume(id)` control native timers.
+Assign `group` to related cards and call `toast.dismissGroup(group)` or
+`toast.dismissAll()`. `toast.subscribe(listener)` returns an unsubscribe
+function. The per-toast `onClose({ id, reason })` fires once, including when a
+card is removed by overflow.
+
+### Delays and queues
+
+Use `delay: 300` to schedule a toast. Dismissing its ID cancels presentation.
+Enable `<ToastHost visibleToasts={2} queue={{ enabled: true, maxSize: 10 }} />`
+to queue excess cards separately per position. Waiting cards use `priority`
+(`high`, `normal`, `low`) then arrival order. The default overflow policy is
+`drop-oldest`, with `drop-newest` available. `maxAge` skips stale queued cards
+when draining and `minInterval` spaces presentations in milliseconds.
+
+### Promise timing and state options
+
+```tsx
+toast.promise(save(), {
+  loadingDelay: 250,
+  minimumLoadingDuration: 500,
+  loading: { title: 'Saving', haptic: false },
+  success: (file) => ({ title: 'Saved', description: file.name }),
+  error: { title: 'Save failed', action: { label: 'Retry', onClick: retry } },
+});
+```
+
+Both delays are milliseconds and default to zero. A fast result skips loading.
+State-specific options override shared options for that state only.
+
+### Undo and countdowns
+
+`toast.undo('Archived', { onUndo: restore, onExpire: finish })` offers five
+seconds to undo. Only a timeout calls `onExpire`. Swiping and explicit dismissal
+do not trigger either operation. Use `countdown: 'bar'`, `'ring'`, or `'text'`
+on any timed toast. Explicit upload progress takes precedence over a countdown.
+
+### Gestures
+
+Configure `gestures` on a toast or host. Set `pauseOnTouch`, `hapticOnThreshold`,
+or `longPressToExpand` to true to opt in. Set `rubberBand` or `swipeToDismiss`
+to false to disable either behavior. The `onLongPress` callback leaves the toast open.
+
+Set `onSwipeLeft` or `onSwipeRight` to allow dismissal in both horizontal
+directions. The matching callback runs before `onDismiss`. A cancelled swipe
+springs back and leaves the toast open.
+Pull an expanded stack against its normal dismissal direction to fold it.
+This gesture uses rubber-band resistance and is disabled for two-way swipe actions.
+
+### Card motion
+
+Choose `animation="fade"` or `animation={{ enter: 'spring', exit: 'fade', duration: 350 }}`
+on the host or override it in a toast. Available names are `slide`, `spring`,
+`pop`, `fade`, `drop`, `zoom`, `expand`, `shake`, and `none`. These control the
+card independently of icon drawing. Leaving animation unset keeps preset motion.
+
+### Native materials
+
+The glass preset or `appearance={{ background: 'blur', blurIntensity: 60 }}`
+uses an iOS material or Android 12+ window blur when available. Intensity ranges
+from 0 to 100. Android falls back to a translucent surface when unavailable.
+iOS Reduce Transparency uses an opaque surface. Islands keep a solid shell.
+
+### Optional audio
+
+`<ToastHost sounds={{ success: 'chime', error: 'error', info: 'pop', warning: 'alert' }} />`
+enables local cues. Use `sound: false` to mute one toast. For a custom cue use
+`sound: { file: 'received' }` with received.wav in the iOS app bundle and
+Android res/raw. Audio defaults off. Same-variant updates stay quiet.
+
+### Custom renderers
+
+`createToastController(backend, { duration: 3000 })` creates an independent
+controller. Implement the exported `ToastBackend` to receive `ResolvedToast`
+objects, own presentation and timer behavior, and return native-style events
+through `addListener`. Emit `removed` when a card leaves the renderer.
+`controller.reset()` clears pending and visible cards without callbacks.
+`controller.dispose()` also unregisters the renderer. Use it only on controllers
+you own. The package entry point still requires the native module.
+
+### Configured clients and custom variants
+
+```tsx
+const connection = createToast({
+  defaults: { duration: 2500 },
+  variants: { online: { variant: 'success', preset: 'pill' } },
+});
+connection.show('Connected', { variant: 'online' });
+```
+
+Clients share the native host, lifecycle and IDs. Per-call options override the
+variant settings, which override client defaults.
+
+### Live updates
+
+`toast.live('ride', { title: 'Arriving', progress: 0.9 })` creates or updates a
+persistent in-app activity. Reuse the ID for partial updates. End it with
+`toast.success('Arrived', { id: 'ride' })` or `toast.dismiss('ride')`.
+
+### Message notifications
+
+`toast.message('Sam', { avatar: { uri: photoUrl }, description: 'Hello' })`
+uses the native image loader and a circular 36-point avatar. Override
+`avatarSize` or add a standard toast action to open the conversation.
+
+### Expandable cards
+
+Use `expandedContent: { description: 'More details', action, preset: 'default' }`
+to let a tap reveal additional content. Tap again to collapse. Stack expansion
+takes precedence on a collapsed deck. The toast keeps its ID and toggling
+the details does not repeat presentation haptics or sound.
+
+### Preview in the example app
+
+Open **Toast playground** at the top of the example app. Choose a title,
+variant, preset, entrance, cue, countdown and haptics. Preview the native
+toast and select the generated TypeScript to copy it. The Interactions section
+also demonstrates hold-to-pause, undo, expanding a receipt and live updates.
+
 ## Toast options
 
 | Option                                                                                     | Type                                          | Description                                              |
 | ------------------------------------------------------------------------------------------ | --------------------------------------------- | -------------------------------------------------------- |
+| `animation` | `ToastAnimation` | [Card motion](#card-motion) and duration. |
+| `appearance` | `ToastAppearance` | [Background material](#native-materials) and blur. |
+| `sound`  | `ToastSound`  | Play a local cue or mute with `false`. |
+| `gestures` | `ToastGestures` | Override host [gestures](#gestures). |
+| `onLongPress`, `onSwipeLeft`, `onSwipeRight` | `() => void`  | Handle a hold or directional swipe. |
+| `delay`, `priority` | `number`, `ToastPriority` | Delay in milliseconds and [queue](#delays-and-queues) priority. |
+| `group`  | `string`      | Dismiss related cards with `toast.dismissGroup(group)`. |
+| `onClose` | `({ id, reason }) => void` | Called once when the toast closes. |
+| `countdown` | `'bar'`, `'ring'`, `'text'`, or `false` | Show remaining time on a timed toast. |
+| `expandedContent` | object        | [Details to reveal on tap](#expandable-cards). |
 | `preset` | `ToastPreset` | Override the visual preset. |
 | `progress`, `progressStyle` | `number`, `ToastProgressStyle` | Progress fraction and indicator. |
 | `duplicateBehavior`, `duplicateWindow` | `DuplicateBehavior`, `number` | Duplicate policy and window in milliseconds. |
@@ -310,6 +444,11 @@ Explicit IDs, loading states, and progress operations stay independent.
 
 | Prop                      | Default        | Description                                                                             |
 | ------------------------- | -------------- | --------------------------------------------------------------------------------------- |
+| `queue`  | Disabled    | [Queue excess cards](#delays-and-queues) by position. |
+| `animation` | Preset motion | Default [entrance and exit](#card-motion). |
+| `appearance` | Preset style | Default [background material](#native-materials). |
+| `sound`, `sounds` | Off         | [Audio cue](#optional-audio) and per-variant overrides. |
+| `gestures` | —           | Configure [touch, swipe, and long press](#gestures). |
 | `preset` | `'default'` | Visual preset. |
 | `progressStyle` | `'bar'` | Default progress indicator. |
 | `duplicateBehavior` | `'allow'` | How repeated messages are handled. |
@@ -525,125 +664,3 @@ MIT
 ---
 
 Made by [Aswin Karki](https://github.com/iNspireXD)
-
-### Lifecycle controls
-
-Use `toast.isActive(id)`, `toast.getState(id)`, and `toast.getActive()` to inspect
-open cards. `toast.pause(id)` and `toast.resume(id)` control native timers.
-Assign `group` to related cards and call `toast.dismissGroup(group)` or
-`toast.dismissAll()`. `toast.subscribe(listener)` returns an unsubscribe
-function. The per-toast `onClose({ id, reason })` fires once, including when a
-card is removed by overflow.
-
-### Delays and queues
-
-Use `delay: 300` to schedule a toast. Dismissing its ID cancels presentation.
-Enable `<ToastHost visibleToasts={2} queue={{ enabled: true, maxSize: 10 }} />`
-to queue excess cards separately per position. Waiting cards use `priority`
-(`high`, `normal`, `low`) then arrival order. The default overflow policy is
-`drop-oldest`, with `drop-newest` available. `maxAge` skips stale queued cards
-when draining and `minInterval` spaces presentations in milliseconds.
-
-### Promise timing and state options
-
-```tsx
-toast.promise(save(), {
-  loadingDelay: 250,
-  minimumLoadingDuration: 500,
-  loading: { title: 'Saving', haptic: false },
-  success: (file) => ({ title: 'Saved', description: file.name }),
-  error: { title: 'Save failed', action: { label: 'Retry', onClick: retry } },
-});
-```
-
-Both delays are milliseconds and default to zero. A fast result skips loading.
-State-specific options override shared options for that state only.
-
-### Undo and countdowns
-
-`toast.undo('Archived', { onUndo: restore, onExpire: finish })` offers five
-seconds to undo. Only a timeout calls `onExpire`. Swiping and explicit dismissal
-do not trigger either operation. Use `countdown: 'bar'`, `'ring'`, or `'text'`
-on any timed toast. Explicit upload progress takes precedence over a countdown.
-
-### Gestures
-
-Configure `gestures` on a toast or host. Set `pauseOnTouch`, `hapticOnThreshold`,
-or `longPressToExpand` to true to opt in. Set `rubberBand` or `swipeToDismiss`
-to false to disable either behavior. The `onLongPress` callback leaves the toast open.
-
-### Card motion
-
-Choose `animation="fade"` or `animation={{ enter: 'spring', exit: 'fade', duration: 350 }}`
-on the host or override it in a toast. Available names are `slide`, `spring`,
-`pop`, `fade`, `drop`, `zoom`, `expand`, `shake`, and `none`. These control the
-card independently of icon drawing. Leaving animation unset keeps preset motion.
-
-### Native materials
-
-The glass preset or `appearance={{ background: 'blur', blurIntensity: 60 }}`
-uses an iOS material or Android 12+ window blur when available. Intensity ranges
-from 0 to 100. Android falls back to a translucent surface when unavailable.
-iOS Reduce Transparency uses an opaque surface. Islands keep a solid shell.
-
-### Optional audio
-
-`<ToastHost sounds={{ success: 'chime', error: 'error', info: 'pop', warning: 'alert' }} />`
-enables local cues. Use `sound: false` to mute one toast. For a custom cue use
-`sound: { file: 'received' }` with received.wav in the iOS app bundle and
-Android res/raw. Audio defaults off. Same-variant updates stay quiet.
-
-### Custom renderers
-
-`createToastController(backend, { duration: 3000 })` creates an independent
-controller. Implement the exported `ToastBackend` to receive `ResolvedToast`
-objects, own presentation and timer behavior, and return native-style events
-through `addListener`. Emit `removed` when a card leaves the renderer.
-`controller.reset()` clears pending and visible cards without callbacks.
-`controller.dispose()` also unregisters the renderer. Use it only on controllers
-you own. The package entry point still requires the native module.
-
-### Configured clients and custom variants
-
-```tsx
-const connection = createToast({
-  defaults: { duration: 2500 },
-  variants: { online: { variant: 'success', preset: 'pill' } },
-});
-connection.show('Connected', { variant: 'online' });
-```
-
-Clients share the native host, lifecycle and IDs. Per-call options override the
-variant settings, which override client defaults.
-
-### Live updates
-
-`toast.live('ride', { title: 'Arriving', progress: 0.9 })` creates or updates a
-persistent in-app activity. Reuse the ID for partial updates. End it with
-`toast.success('Arrived', { id: 'ride' })` or `toast.dismiss('ride')`.
-
-### Message notifications
-
-`toast.message('Sam', { avatar: { uri: photoUrl }, description: 'Hello' })`
-uses the native image loader and a circular 36-point avatar. Override
-`avatarSize` or add a standard toast action to open the conversation.
-
-### Expandable cards
-
-Use `expandedContent: { description: 'More details', action, preset: 'default' }`
-to let a tap reveal additional content. Tap again to collapse. Stack expansion
-takes precedence on a collapsed deck. The toast keeps its ID and toggling
-the details does not repeat presentation haptics or sound.
-
-### Preview in the example app
-
-Open **Toast playground** at the top of the example app. Choose a title,
-variant, preset, entrance, cue, countdown and haptics. Preview the native
-toast and select the generated TypeScript to copy it. The Interactions section
-also demonstrates hold-to-pause, undo, expanding a receipt and live updates.
-
-Set `onSwipeLeft` or `onSwipeRight` to allow dismissal in both horizontal
-directions. The matching callback runs before `onDismiss`. A cancelled swipe
-springs back and leaves the toast open.
-Pull an expanded stack against its normal dismissal direction to fold it.
-This gesture uses rubber-band resistance and is disabled for two-way swipe actions.
