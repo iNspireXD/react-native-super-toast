@@ -60,6 +60,7 @@ function toNative(
 }
 
 export const backend: ToastBackend = {
+  separateDuplicateCount: true,
   show: (options) => NativeSuperToast.show(toNative(options)),
   dismiss: (id) => NativeSuperToast.dismiss(id),
   setProgress: (id, progress) => NativeSuperToast.setProgress(id, progress),

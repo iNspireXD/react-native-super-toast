@@ -43,7 +43,7 @@ class ToastDialogHost(
   private class Entry(
     var config: ToastConfig,
     var dialog: Dialog,
-    var container: FrameLayout,
+    var container: ToastContainer,
     var view: NativeToastView,
   ) {
     var dismissRunnable: Runnable? = null
@@ -129,17 +129,34 @@ class ToastDialogHost(
   }
 
   private fun update(entry: Entry, config: ToastConfig, activity: Activity) {
+    if (config.duplicateCount > entry.config.duplicateCount) {
+      entry.config = config
+      entry.view.updateCount(config.duplicateCount)
+      scheduleTimer(entry, config.durationMs)
+      if (entry.swiping) pauseTimer(entry)
+      return
+    }
+    entry.container.finishResize()
+    val previous = entry.view
     val view = createView(activity, config)
-    val previousWidth = entry.view.width
-    val completing = entry.config.progress >= 0 && config.progress < 0
-    entry.container.removeAllViews()
+    val before = entry.config
+    val completing = before.progress >= 0 && config.progress < 0
+    val motion = config.motionMs > 0 && config.enterMotion != "none" &&
+      (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())
+    val resize = motion && previous.isLaidOut && before.position == config.position &&
+      !before.island && !config.island && (config.expandable || completing)
+    if (!resize) entry.container.removeAllViews()
     entry.container.addView(view, cardLayoutParams(config))
     entry.dialog.window?.let { configureWindow(it, config) }
-    if (config.island && config.motionMs > 0 && config.enterMotion == "default" && previousWidth > 0) view.revealIsland(previousWidth)
-    if (completing) {
-      view.alpha = 0f
-      view.translationY = dp(5f).toFloat()
-      view.animate().alpha(1f).translationY(0f).setDuration(220).start()
+    if (resize) {
+      entry.container.resize(previous, view)
+    } else if (motion) {
+      if (config.island && config.enterMotion == "default" && previous.width > 0) view.revealIsland(previous.width)
+      if (completing) {
+        view.alpha = 0f
+        view.translationY = dp(5f).toFloat()
+        view.animate().alpha(1f).translationY(0f).setDuration(220).start()
+      }
     }
     entry.config = config
     entry.view = view
@@ -168,11 +185,16 @@ class ToastDialogHost(
   private fun cardLayoutParams(config: ToastConfig) = FrameLayout.LayoutParams(
     if (config.fitContent) ViewGroup.LayoutParams.WRAP_CONTENT else min(screenWidthPx() - dp(32f), dp(MAX_WIDTH_DP)),
     ViewGroup.LayoutParams.WRAP_CONTENT,
+    when (config.position) {
+      "bottom-center" -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+      "center" -> Gravity.CENTER
+      else -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+    },
   )
 
   private fun present(activity: Activity, config: ToastConfig, initialY: Int): Entry? {
     val view = createView(activity, config)
-    val container = FrameLayout(activity).apply {
+    val container = ToastContainer(activity).apply {
       clipChildren = false
       clipToPadding = false
       val padding = dp(SHADOW_PADDING_DP)
@@ -466,6 +488,7 @@ class ToastDialogHost(
 
   private fun dismissEntry(entry: Entry, eventType: String?) {
     if (entry.dismissing) return
+    entry.container.finishResize()
     entry.dismissing = true
     entry.swiping = false
     cancelTimer(entry)
@@ -496,7 +519,11 @@ class ToastDialogHost(
     }
     val collapse = entry.config.island && motion == "default" && startX == 0 && !swipedVertically
     val shrink = motion in listOf("expand", "pop", "zoom")
-    val distance = if (collapse || shrink || motion == "fade") 0 else dp(if (hasSiblings && !swipedVertically) 8f else 150f)
+    val distance = when {
+      startX != 0 || collapse || shrink || motion == "fade" -> 0
+      hasSiblings && !swipedVertically -> dp(8f)
+      else -> dp(150f)
+    }
     val direction = when {
       startY < entry.restingY -> -1
       startY > entry.restingY -> 1
@@ -512,8 +539,8 @@ class ToastDialogHost(
     setTouchable(window, false)
     animate(
       entry,
-      entry.config.motionMs.toLong(),
-      easeInOutCubic,
+      if (startX != 0) min(220L, entry.config.motionMs.toLong()) else entry.config.motionMs.toLong(),
+      if (startX != 0) easeOutQuart else easeInOutCubic,
       targetY = null,
       onEnd = { removeEntry(entry, emitRemoved = true) },
     ) { fraction ->
@@ -539,6 +566,7 @@ class ToastDialogHost(
 
     cancelTimer(entry)
     cancelAnimator(entry)
+    entry.container.finishResize()
     entry.container.animate().cancel()
     try {
       entry.dialog.dismiss()
@@ -677,7 +705,11 @@ class ToastDialogHost(
       "center" -> Gravity.CENTER
       else -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
     }
-    attrs.width = WindowManager.LayoutParams.WRAP_CONTENT
+    // Keep the window centered while the pill grows. Android 13+ lets us
+    // pass touches outside the visible card through to the app below.
+    attrs.width = if (config.expandable && Build.VERSION.SDK_INT >= 33) {
+      min(screenWidthPx() - dp(32f), dp(MAX_WIDTH_DP)) + 2 * dp(SHADOW_PADDING_DP)
+    } else WindowManager.LayoutParams.WRAP_CONTENT
     attrs.height = WindowManager.LayoutParams.WRAP_CONTENT
     attrs.windowAnimations = 0
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -905,6 +937,7 @@ class ToastDialogHost(
     }
 
     replacements.forEach { (entry, replacement) ->
+      entry.container.finishResize()
       val oldDialog = entry.dialog
       val oldContainer = entry.container
 

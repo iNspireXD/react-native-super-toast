@@ -69,6 +69,7 @@ FOUNDATION_EXTERN UIColor *_Nullable SuperToastColorFromString(NSString *_Nullab
 @property (nonatomic) CGFloat progress;
 @property (nonatomic, copy) NSString *progressStyle;
 @property (nonatomic, copy) NSString *title;
+@property (nonatomic) NSInteger duplicateCount;
 @property (nonatomic, copy, nullable) NSString *toastDescription;
 @property (nonatomic, strong, nullable) SuperToastIconConfig *icon;
 @property (nonatomic, strong) UIColor *iconColor;

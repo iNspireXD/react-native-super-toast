@@ -290,10 +290,13 @@ it('counts a burst quietly, scopes by position, and starts over after dismissal'
     animatedIcons: true,
   });
   const id = toast.error('Offline');
+  expect(lastShown().duplicateCount).toBeUndefined();
   expect(toast.error('Offline')).toBe(id);
+  expect(lastShown()).toMatchObject({ title: 'Offline', duplicateCount: 2 });
   toast.error('Offline');
   expect(lastShown()).toMatchObject({
-    title: 'Offline ×3',
+    title: 'Offline',
+    duplicateCount: 3,
     haptic: 'none',
     iconAnimationDurationMs: 0,
   });
@@ -301,6 +304,15 @@ it('counts a burst quietly, scopes by position, and starts over after dismissal'
   expect(toast.info('Offline')).not.toBe(id);
   toast.dismiss(id);
   expect(toast.error('Offline')).not.toBe(id);
+});
+
+it('keeps literal multipliers in the title and clears the badge on replacement', () => {
+  const options = { dedupeKey: 'zoom', duplicateBehavior: 'count' } as const;
+  const id = toast('Zoom ×2', options);
+  toast('Zoom ×2', options);
+  expect(lastShown()).toMatchObject({ title: 'Zoom ×2', duplicateCount: 2 });
+  expect(toast('Reset', { ...options, duplicateBehavior: 'replace' })).toBe(id);
+  expect(lastShown().duplicateCount).toBeUndefined();
 });
 
 it('ignores duplicates inside the sliding window and respects explicit IDs', () => {
@@ -452,6 +464,10 @@ it('isolates custom renderers, resets timers, and detaches listeners', () => {
   expect(show).toHaveBeenCalledWith(
     expect.objectContaining({ duration: 900, fitContent: true })
   );
+  expect(custom.success('Custom', { duplicateBehavior: 'count' })).toBe(id);
+  expect(show).toHaveBeenLastCalledWith(
+    expect.objectContaining({ title: 'Custom ×2' })
+  );
   expect(toast.isActive(id)).toBe(false);
   expect(mockNative.show).not.toHaveBeenCalled();
   custom.dispose();
@@ -513,8 +529,12 @@ it('toggles rich content and routes the expanded action', () => {
       action: { label: 'View', onClick },
     },
   });
+  expect(lastShown().expandable).toBe(true);
   emit(id, 'press');
-  expect(lastShown().description).toBe('Full text');
+  expect(lastShown()).toMatchObject({
+    expandable: true,
+    description: 'Full text',
+  });
   emit(id, 'press');
   expect(lastShown().description).toBeUndefined();
   emit(id, 'press');

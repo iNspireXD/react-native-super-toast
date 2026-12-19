@@ -102,6 +102,9 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 @implementation SuperToastView {
   __weak id<SuperToastViewDelegate> _delegate;
   SuperToastBoxView *_contentView;
+  UIStackView *_row;
+  NSUInteger _countIndex;
+  UILabel *_countLabel;
   UILabel *_percent;
   CAShapeLayer *_track;
   CAShapeLayer *_fill;
@@ -162,6 +165,7 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 
   BOOL bar = config.progress >= 0 && [config.progressStyle isEqualToString:@"bar"];
   UIStackView *row = [UIStackView new];
+  _row = row;
   row.axis = UILayoutConstraintAxisHorizontal;
   row.spacing = config.fitContent ? 10 : 16;
   row.alignment = config.toastDescription ? UIStackViewAlignmentTop : UIStackViewAlignmentCenter;
@@ -204,6 +208,9 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
     UILabel *label = [self createLabel:config.toastDescription style:config.descriptionStyle];
     [column addArrangedSubview:label];
   }
+
+  _countIndex = row.arrangedSubviews.count;
+  if (config.duplicateCount > 1) [self updateCount:config.duplicateCount];
 
   if (hasProgress) {
     _percent = [UILabel new];
@@ -449,6 +456,49 @@ static NSCache<NSString *, UIImage *> *SuperToastImageCache(void)
 }
 
 #pragma mark - Layout
+
+- (void)updateCount:(NSInteger)count
+{
+  BOOL first = !_countLabel;
+  if (first) {
+    UIView *badge = [UIView new];
+    badge.backgroundColor = [self.config.iconColor colorWithAlphaComponent:0.16];
+    badge.layer.cornerRadius = 10;
+    badge.clipsToBounds = YES;
+    _countLabel = [UILabel new];
+    _countLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightBold];
+    _countLabel.textColor = self.config.titleStyle.color;
+    _countLabel.textAlignment = NSTextAlignmentCenter;
+    [_countLabel setContentCompressionResistancePriority:UILayoutPriorityRequired
+                                               forAxis:UILayoutConstraintAxisHorizontal];
+    [badge addSubview:_countLabel];
+    SuperToastPin(_countLabel, badge, UIEdgeInsetsMake(0, 7, 0, 7));
+    [NSLayoutConstraint activateConstraints:@[
+      [badge.widthAnchor constraintGreaterThanOrEqualToConstant:34],
+      [badge.heightAnchor constraintEqualToConstant:20],
+    ]];
+    // Insert before a trailing close control, including on the first repeat.
+    [_row insertArrangedSubview:badge atIndex:_countIndex];
+  }
+
+  self.config.duplicateCount = count;
+  BOOL animate = self.window && self.config.motionMs > 0 &&
+      ![self.config.enterMotion isEqual:@"none"] && !UIAccessibilityIsReduceMotionEnabled();
+  if (animate) {
+    NSTimeInterval duration = MIN(0.28, self.config.motionMs / 1000);
+    CATransition *roll = [CATransition animation];
+    roll.type = kCATransitionPush;
+    roll.subtype = kCATransitionFromTop;
+    roll.duration = duration * 0.65;
+    roll.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    [_countLabel.layer addAnimation:roll forKey:@"count"];
+    CAKeyframeAnimation *pop = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+    pop.values = @[ first ? @0.66 : @0.88, @1.06, @1 ];
+    pop.duration = duration;
+    [_countLabel.superview.layer addAnimation:pop forKey:@"pop"];
+  }
+  _countLabel.text = [NSString stringWithFormat:@"×%ld", (long)count];
+}
 
 - (void)updateProgress:(CGFloat)progress
 {

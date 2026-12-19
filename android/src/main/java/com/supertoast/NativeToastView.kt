@@ -58,6 +58,8 @@ class NativeToastView(
   private var progressAnimator: ValueAnimator? = null
   private var displayedProgress = config.progress
   private var percentage: TextView? = null
+  private var countBadge: ToastCountBadge? = null
+  private var countIndex = 0
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
   private val hold = Runnable {
     if (!isSwiping && isTapCandidate) {
@@ -92,8 +94,7 @@ class NativeToastView(
     gravity = if (config.description == null) Gravity.CENTER_VERTICAL else Gravity.TOP
     isClickable = true
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-    contentDescription = listOfNotNull(config.title.takeIf { it.isNotBlank() }, config.description)
-      .joinToString(". ")
+    updateAccessibilityLabel()
 
     background = boxBackground(config.style)
     elevation = dp(4f)
@@ -154,6 +155,9 @@ class NativeToastView(
     val columnWidth = if (config.fitContent) ViewGroup.LayoutParams.WRAP_CONTENT else 0
     addView(column, LayoutParams(columnWidth, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
+    countIndex = childCount
+    if (config.duplicateCount > 1) updateCount(config.duplicateCount)
+
     if (indicator != null) {
       val label = TextView(context).apply {
         setTextColor(config.titleStyle.color)
@@ -193,15 +197,30 @@ class NativeToastView(
     }
   }
 
+  fun updateCount(count: Int) {
+    val badge = countBadge ?: ToastCountBadge(context, config).also {
+      countBadge = it
+      addView(it, countIndex, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+        marginStart = dpInt(8f)
+      })
+    }
+    badge.showCount(count)
+    updateAccessibilityLabel()
+    if (isAttachedToWindow) announceForAccessibility(contentDescription)
+  }
+
+  private fun updateAccessibilityLabel() {
+    contentDescription = listOfNotNull(
+      config.title.takeIf { it.isNotBlank() }, countBadge?.contentDescription, config.description, percentage?.text
+    ).joinToString(". ")
+  }
+
   fun updateProgress(progress: Float) {
-    val percent = if (config.countdown) {
-      "${kotlin.math.ceil(progress * config.durationMs.toDouble() / 1000).toInt()}s"
-    } else "${(progress * 100).roundToInt()}%"
-    percentage?.text = percent
-    contentDescription = listOfNotNull(config.title, config.description, percent).joinToString(". ")
-    if (config.progressStyle == "none") return
+    if (config.countdown) {
+      setProgressLabel("${kotlin.math.ceil(progress * config.durationMs.toDouble() / 1000).toInt()}s")
+    }
     progressAnimator?.cancel()
-    if (!isAttachedToWindow || displayedProgress == progress) {
+    if (!isAttachedToWindow || displayedProgress == progress || config.progressStyle == "none") {
       drawFraction(progress)
       return
     }
@@ -214,7 +233,14 @@ class NativeToastView(
     }
   }
 
+  private fun setProgressLabel(label: String) {
+    if (percentage?.text == label) return
+    percentage?.text = label
+    updateAccessibilityLabel()
+  }
+
   private fun drawFraction(value: Float) {
+    if (!config.countdown) setProgressLabel("${(value * 100).roundToInt()}%")
     displayedProgress = value
     indicator?.setFraction(value)
     if (hasBar || config.progressStyle == "border") invalidate()

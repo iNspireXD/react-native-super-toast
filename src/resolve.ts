@@ -307,6 +307,7 @@ export function resolveToast(
     rubberBand: gestures.rubberBand ?? true,
     thresholdHaptic: options.haptic !== false && !!gestures.hapticOnThreshold,
     longPressEnabled: !!(options.onLongPress || gestures.longPressToExpand),
+    expandable: !!options.expandedContent,
     fitContent:
       !!preset.fitContent &&
       (island || !(progress >= 0 && progressStyle === 'bar')),

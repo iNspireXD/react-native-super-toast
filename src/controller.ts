@@ -209,16 +209,18 @@ export function createToastController(
     entry.shownAt = visible ? previous.shownAt : Date.now();
     if (!visible && queue?.enabled) lastPresentation.set(position, Date.now());
     const sameVariant = visible && previous.variant === entry.variant;
-    const title =
-      entry.count > 1 ? `${entry.title} ×${entry.count}` : entry.title;
     const resolved = resolveToast(
       key,
-      title,
+      entry.title,
       entry.variant,
       content(entry),
       sameVariant,
       config
     );
+    if (entry.count > 1) {
+      if (backend.separateDuplicateCount) resolved.duplicateCount = entry.count;
+      else resolved.title += ` ×${entry.count}`;
+    }
     if (quiet) {
       resolved.haptic = 'none';
       resolved.sound = '';

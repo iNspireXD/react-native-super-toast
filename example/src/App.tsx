@@ -593,6 +593,10 @@ function demoUpload(progressStyle: 'ring' | 'bar' | 'border' | 'none') {
 
 function useDemoSections(iconColor: string): DemoSection[] {
   const lastId = useRef<ToastId | null>(null);
+  const deliveryTimer = useRef<ReturnType<typeof setInterval> | undefined>(
+    undefined
+  );
+  useEffect(() => () => clearInterval(deliveryTimer.current), []);
   const bellImage = useMemo(
     () =>
       FontAwesomeFreeSolid.getImageSourceSync('bell', {
@@ -855,15 +859,6 @@ function useDemoSections(iconColor: string): DemoSection[] {
         title: 'INTERACTIONS',
         demos: [
           {
-            label: 'Swipe left or right',
-            run: () =>
-              toast('← Archive      ·      Save →', {
-                duration: 8000,
-                onSwipeLeft: () => toast('Archived'),
-                onSwipeRight: () => toast.success('Saved'),
-              }),
-          },
-          {
             label: 'Undo with countdown',
             run: () =>
               toast.undo('Message archived', {
@@ -879,7 +874,7 @@ function useDemoSections(iconColor: string): DemoSection[] {
                 duration: 10000,
                 expandedContent: {
                   preset: 'default',
-                  description: 'Amount     $120.00\nMethod     Visa',
+                  description: '$120.00 paid with Visa •••• 4242',
                   action: { label: 'Done', onClick: () => {} },
                 },
               }),
@@ -903,22 +898,35 @@ function useDemoSections(iconColor: string): DemoSection[] {
           {
             label: 'Live delivery',
             run: () => {
+              clearInterval(deliveryTimer.current);
               const id = toast.live('delivery', {
-                title: 'On the way',
-                description: 'Arriving soon',
-                progress: 0.25,
+                title: 'Out for delivery',
+                description: 'Your courier is nearby.',
+                variant: 'default',
+                progressStyle: 'ring',
+                progress: 0,
+                styles: { icon: { color: '#16a37a' } },
+                iconAnimationSpeed: 'fast',
               });
-              setTimeout(() => toast.update(id, { progress: 0.75 }), 1200);
-              setTimeout(
-                () =>
+              const started = Date.now();
+              deliveryTimer.current = setInterval(() => {
+                const elapsed = Date.now() - started;
+                // Leave the completed ring on screen briefly before the checkmark.
+                if (elapsed >= 4300) {
+                  clearInterval(deliveryTimer.current);
                   toast.update(id, {
                     title: 'Delivered',
-                    description: undefined,
+                    description: 'Left at your front door.',
                     variant: 'success',
                     duration: 2500,
-                  }),
-                2500
-              );
+                  });
+                } else {
+                  const progress = Math.min(1, elapsed / 4000);
+                  if (toast.update(id, { progress }) === undefined) {
+                    clearInterval(deliveryTimer.current);
+                  }
+                }
+              }, 50);
               return id;
             },
           },

@@ -20,6 +20,8 @@ export type ToastEventListener = (event: ToastEvent) => void;
 
 /** The native renderer: dialog windows on Android, an overlay window on iOS. */
 export type ToastBackend = {
+  /** Render duplicateCount separately instead of appending it to the title. */
+  separateDuplicateCount?: boolean;
   show(options: NativeToastOptions): void;
   dismiss(id: string | null): void;
   setProgress(id: string, progress: number): void;

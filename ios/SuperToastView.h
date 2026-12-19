@@ -32,6 +32,7 @@ NS_ASSUME_NONNULL_BEGIN
 /** Converts a normalized swipe offset into a screen translation. */
 - (CGAffineTransform)transformForSwipeOffset:(CGFloat)offset;
 
+- (void)updateCount:(NSInteger)count;
 - (void)updateProgress:(CGFloat)progress;
 - (void)wiggle;
 

@@ -92,6 +92,7 @@ static SuperToastConfig *SuperToastConfigFrom(NativeToastOptions &options)
   config.pauseOnTouch = options.pauseOnTouch();
   config.countdown = options.countdown();
   config.variant = options.variant() ?: @"default";
+  config.duplicateCount = options.duplicateCount().value_or(1);
   config.title = options.title() ?: @"";
   config.toastDescription = SuperToastNonBlank(options.description());
   config.icon = SuperToastIcon(options.icon());

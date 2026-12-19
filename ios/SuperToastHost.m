@@ -411,6 +411,16 @@ static CGRect SuperToastKeyboardFrame;
 
 - (void)update:(SuperToastEntry *)entry config:(SuperToastConfig *)config
 {
+  if (config.duplicateCount > entry.config.duplicateCount) {
+    [entry.card updateCount:config.duplicateCount];
+    entry.config = config;
+    entry.measuredWidth = 0;
+    [self scheduleTimer:entry delay:config.duration];
+    if (entry.swiping) [self pauseTimer:entry];
+    [self layout];
+    [self announce:entry];
+    return;
+  }
   SuperToastStopAnimator(entry.swipeAnimator);
   BOOL allowMotion = !UIAccessibilityIsReduceMotionEnabled() && ![config.enterMotion isEqualToString:@"none"];
   BOOL morph = (config.island || entry.config.progress >= 0) && allowMotion;
@@ -501,7 +511,10 @@ static CGRect SuperToastKeyboardFrame;
   }
 
   NSMutableArray<NSString *> *parts = [NSMutableArray new];
-  for (NSString *text in @[ config.title ?: @"", config.toastDescription ?: @"" ]) {
+  NSString *title = config.duplicateCount > 1
+      ? [NSString stringWithFormat:@"%@ ×%ld", config.title, (long)config.duplicateCount]
+      : config.title;
+  for (NSString *text in @[ title ?: @"", config.toastDescription ?: @"" ]) {
     NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (trimmed.length > 0) {
       [parts addObject:trimmed];

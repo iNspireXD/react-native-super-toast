@@ -277,7 +277,7 @@ Explicit IDs, loading states, and progress operations stay independent.
 | `allow` | Create another toast (default) |
 | `ignore` | Return the existing ID without extending its display timer |
 | `replace` | Reuse the ID and replace content, callbacks, and options |
-| `count` | Append ×2, ×3, etc. and refresh the timer |
+| `count` | Show an animated ×2, ×3, … badge and refresh the timer |
 | `wiggle` | Wiggle the original toast and refresh the timer |
 
 ## Advanced usage

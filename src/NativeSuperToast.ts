@@ -44,6 +44,7 @@ export type NativeToastOptions = {
   id: string;
   variant: string;
   fitContent: boolean;
+  expandable: boolean;
   island: boolean;
   sound: string;
   motionMs: number;
@@ -58,6 +59,7 @@ export type NativeToastOptions = {
   progress: number;
   progressStyle: string;
   title: string;
+  duplicateCount?: number;
   description?: string;
   icon?: NativeToastIcon;
   iconColor: string;
