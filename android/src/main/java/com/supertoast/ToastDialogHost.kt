@@ -135,7 +135,7 @@ class ToastDialogHost(
     entry.container.removeAllViews()
     entry.container.addView(view, cardLayoutParams(config))
     entry.dialog.window?.let { configureWindow(it, config) }
-    if (config.island && previousWidth > 0) view.revealIsland(previousWidth)
+    if (config.island && config.motionMs > 0 && config.enterMotion == "default" && previousWidth > 0) view.revealIsland(previousWidth)
     if (completing) {
       view.alpha = 0f
       view.translationY = dp(5f).toFloat()
@@ -157,6 +157,7 @@ class ToastDialogHost(
 
   private fun createView(activity: Activity, config: ToastConfig): NativeToastView =
     NativeToastView(activity, config, listenerFor(config.id)).apply {
+      if (config.island) setIslandLift(islandLift(activity, config))
       addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
         if (bottom - top != oldBottom - oldTop) {
           mainHandler.post { layoutIfPossible() }
@@ -344,7 +345,8 @@ class ToastDialogHost(
     }
     val stacking = front.config.enableStacking && position !in expandedPositions
     val gap = dp(front.config.gapDp)
-    val frontHeight = front.view.height
+    // Stack distances use the row height below the camera, excluding the shell above it.
+    val frontHeight = front.view.height - front.view.islandLift
     // Center toasts re-center in the space the keyboard leaves above it.
     val centerLift = if (position == "center") {
       max(0, keyboardInset(activity) - systemInsets(activity).second) / 2
@@ -354,7 +356,9 @@ class ToastDialogHost(
     var cursor = 0
 
     active.forEachIndexed { depth, entry ->
-      val height = entry.view.height
+      val height = entry.view.height - entry.view.islandLift
+      val lift = if (depth == 0 && entry.config.island) islandLift(activity, entry.config) else 0
+      entry.view.setIslandLift(lift)
       val distance = if (stacking) {
         max(0, frontHeight - height) + depth * dp(STACK_GAP_DP)
       } else {
@@ -365,7 +369,10 @@ class ToastDialogHost(
       val window = entry.dialog.window ?: return@forEachIndexed
       entry.restingY = when (position) {
         "center" -> distance + height / 2 - frontHeight / 2 - centerLift
-        else -> edgeInset(activity, entry.config) + distance - dp(SHADOW_PADDING_DP)
+        else -> {
+          val inset = if (lift > 0) dockedRowInset(activity) - lift else edgeInset(activity, entry.config)
+          inset + distance - entry.container.paddingTop
+        }
       }
       setTouchable(window, !stacking || depth == 0)
       applyScale(entry, if (stacking) max(0.85f, 1f - depth * 0.05f) else 1f)
@@ -442,7 +449,7 @@ class ToastDialogHost(
     val container = entry.container
     if (container.scaleX == scale) return
 
-    val padding = dp(SHADOW_PADDING_DP).toFloat()
+    val padding = container.paddingTop.toFloat()
     container.pivotX = container.width / 2f
     container.pivotY = when (entry.config.position) {
       "top-center" -> container.height - padding
@@ -487,9 +494,9 @@ class ToastDialogHost(
       layoutIfPossible()
       return
     }
-    val collapse = entry.config.island && startX == 0 && !swipedVertically
+    val collapse = entry.config.island && motion == "default" && startX == 0 && !swipedVertically
     val shrink = motion in listOf("expand", "pop", "zoom")
-    val distance = if (shrink || motion == "fade") 0 else dp(if ((hasSiblings && !swipedVertically) || collapse) 8f else 150f)
+    val distance = if (collapse || shrink || motion == "fade") 0 else dp(if (hasSiblings && !swipedVertically) 8f else 150f)
     val direction = when {
       startY < entry.restingY -> -1
       startY > entry.restingY -> 1
@@ -515,7 +522,9 @@ class ToastDialogHost(
         x = lerp(startX, targetX, fraction),
         y = startY + (direction * distance * fraction).roundToInt(),
       )
-      if (collapse || shrink) {
+      if (collapse) {
+        entry.view.collapseIsland(fraction)
+      } else if (shrink) {
         entry.view.scaleX = 1f - fraction * 0.36f
         entry.view.scaleY = 1f - fraction * 0.24f
       }
@@ -650,21 +659,7 @@ class ToastDialogHost(
   }
 
   private fun configureWindow(window: Window, config: ToastConfig) {
-    if (Build.VERSION.SDK_INT >= 31) {
-      val blur = config.blurIntensity > 0 && window.windowManager.isCrossWindowBlurEnabled
-      window.setBackgroundBlurRadius(if (blur) dp(config.blurIntensity * 0.4f) else 0)
-      if (blur) {
-        val surface = android.graphics.drawable.GradientDrawable().apply {
-          cornerRadius = dp(config.style.borderRadiusDp).toFloat()
-          setColor(Color.TRANSPARENT)
-        }
-        window.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(surface, dp(SHADOW_PADDING_DP)))
-      } else {
-        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-      }
-    } else {
-      window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-    }
+    window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
     // Screen coordinates: the host adds system bar insets itself.
     window.addFlags(
@@ -707,6 +702,24 @@ class ToastDialogHost(
     val isTouchable = window.attributes.flags and flag == 0
     if (isTouchable == touchable) return
     if (touchable) window.clearFlags(flag) else window.addFlags(flag)
+  }
+
+  // The row has its own vertical padding. Bring it closer to the camera while
+  // keeping the actual text and controls below the safe inset.
+  private fun dockedRowInset(activity: Activity) = systemInsets(activity).first - dp(4f)
+
+  private fun islandLift(activity: Activity, config: ToastConfig): Int {
+    if (Build.VERSION.SDK_INT < 28 || config.position != "top-center" || config.offsetDp != null ||
+      activity.isInMultiWindowMode
+    ) return 0
+    val decor = activity.window.decorView
+    if (decor.width >= decor.height || decor.width < dp(320f)) return 0
+    val bounds = decor.rootWindowInsets?.displayCutout?.boundingRects ?: return 0
+    val camera = bounds.firstOrNull {
+      it.top <= dp(16f) && it.bottom <= dp(56f) && it.width() <= dp(96f) &&
+        kotlin.math.abs(it.centerX() - decor.width / 2) <= dp(8f)
+    } ?: return 0
+    return (dockedRowInset(activity) - max(dp(5f), camera.top - dp(4f))).coerceAtLeast(0)
   }
 
   /** Distance from the anchored screen edge to the card's outer edge. */
@@ -779,9 +792,13 @@ class ToastDialogHost(
     }
     // The keyboard showing, hiding, or resizing relayouts the Activity; React
     // Native's own Keyboard events rely on the same signal.
+    var decorWidth = decorView.width
+    var decorHeight = decorView.height
     val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
       val inset = keyboardInset(decorView)
-      if (inset != lastKeyboardInset) {
+      if (inset != lastKeyboardInset || decorWidth != decorView.width || decorHeight != decorView.height) {
+        decorWidth = decorView.width
+        decorHeight = decorView.height
         lastKeyboardInset = inset
         layoutIfPossible()
       }

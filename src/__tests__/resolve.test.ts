@@ -264,16 +264,6 @@ it('resolves card motion independently from icon timing and combines gesture ove
   ).toBe('none');
 });
 
-it('clamps glass intensity and preserves the solid island', () => {
-  setToastHostConfig({
-    appearance: { background: 'blur', blurIntensity: 110 },
-  });
-  expect(resolveToast('1', 'Hello', 'info', {}).blurIntensity).toBe(100);
-  expect(
-    resolveToast('1', 'Hello', 'info', { preset: 'island' }).blurIntensity
-  ).toBe(0);
-});
-
 it('keeps audio opt-in, variant-aware and quiet on updates', () => {
   expect(resolveToast('1', 'Hi', 'success', {}).sound).toBe('');
   setToastHostConfig({ sounds: { success: 'chime' } });
@@ -282,56 +272,18 @@ it('keeps audio opt-in, variant-aware and quiet on updates', () => {
   expect(resolveToast('1', 'Hi', 'success', { sound: false }).sound).toBe('');
 });
 
-it('requests regular Liquid Glass with a blur fallback for the glass preset', () => {
-  expect(
-    resolveToast('1', 'Saved', 'success', { preset: 'glass' })
-  ).toMatchObject({
-    glassStyle: 'regular',
-    glassInteractive: false,
-    glassTinted: false,
-    blurIntensity: 60,
-  });
+it('falls back to the default card for an unknown preset from JavaScript', () => {
+  const legacy = { preset: 'retired' as never };
+  expect(resolveToast('1', 'Saved', 'success', legacy)).toEqual(
+    resolveToast('1', 'Saved', 'success', {})
+  );
 });
 
-it('merges host glass settings with toast overrides and rich colors', () => {
-  setToastHostConfig({
-    appearance: { background: 'liquidGlass', interactive: true },
-  });
+it('keeps corner radius overrides on solid cards', () => {
+  setToastHostConfig({ appearance: { borderRadius: 20 } });
+  expect(resolveToast('1', 'Hello', 'info', {}).style.borderRadius).toBe(20);
   expect(
-    resolveToast('1', 'Saved', 'success', {
-      appearance: { glassStyle: 'clear' },
-      richColors: true,
-    })
-  ).toMatchObject({
-    glassStyle: 'clear',
-    glassInteractive: true,
-    glassTinted: true,
-  });
-});
-
-it('respects explicit blur, solid surfaces, zero intensity and island overrides', () => {
-  setToastHostConfig({
-    preset: 'glass',
-    appearance: { interactive: true, background: 'liquidGlass' },
-  });
-  expect(
-    resolveToast('1', 'Saved', 'info', {
-      appearance: { background: 'blur' },
-    })
-  ).toMatchObject({
-    glassStyle: 'none',
-    glassInteractive: false,
-    blurIntensity: 60,
-  });
-  for (const options of [
-    { appearance: { background: 'solid' } },
-    { appearance: { blurIntensity: 0 } },
-    { preset: 'island' },
-  ] as const) {
-    expect(resolveToast('1', 'Saved', 'info', options)).toMatchObject({
-      glassStyle: 'none',
-      glassInteractive: false,
-      blurIntensity: 0,
-    });
-  }
+    resolveToast('1', 'Hello', 'info', { appearance: { borderRadius: 8 } })
+      .style.borderRadius
+  ).toBe(8);
 });

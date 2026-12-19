@@ -413,8 +413,7 @@ static CGRect SuperToastKeyboardFrame;
 {
   SuperToastStopAnimator(entry.swipeAnimator);
   BOOL allowMotion = !UIAccessibilityIsReduceMotionEnabled() && ![config.enterMotion isEqualToString:@"none"];
-  BOOL resizeGlass = entry.card.usesLiquidGlass && allowMotion && ![config.glassStyle isEqualToString:@"none"];
-  BOOL morph = !resizeGlass && (config.island || entry.config.progress >= 0) && allowMotion;
+  BOOL morph = (config.island || entry.config.progress >= 0) && allowMotion;
   UIView *previous = morph ? [entry.card snapshotViewAfterScreenUpdates:NO] : nil;
   [entry.card removeFromSuperview];
   entry.swipeView.transform = CGAffineTransformIdentity;
@@ -427,16 +426,7 @@ static CGRect SuperToastKeyboardFrame;
 
   [self scheduleTimer:entry delay:config.duration];
   [self evictOverflow:config];
-  if (resizeGlass && entry.card.usesLiquidGlass) {
-    // Start at the previous size so UIKit animates the live material as details expand.
-    entry.card.frame = entry.swipeView.bounds;
-    [entry.card layoutIfNeeded];
-    [UIView animateWithDuration:config.motionMs / 1000.0 delay:0
-                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-                     animations:^{ [self layout]; } completion:nil];
-  } else {
-    [self layout];
-  }
+  [self layout];
   if (morph) {
     UIView *card = entry.card;
     if (previous) {

@@ -115,8 +115,7 @@ export type ToastPreset =
   | 'island'
   | 'banner'
   | 'snackbar'
-  | 'minimal'
-  | 'glass';
+  | 'minimal';
 
 export type DuplicateBehavior =
   | 'allow'
@@ -149,13 +148,6 @@ export type ToastAnimation =
   | { enter?: ToastMotion; exit?: ToastMotion; duration?: number };
 
 export type ToastAppearance = {
-  background?: 'solid' | 'blur' | 'liquidGlass';
-  /** iOS 26+ Liquid Glass. Defaults to regular. */
-  glassStyle?: 'regular' | 'clear';
-  /** Enable native touch feedback on Liquid Glass. */
-  interactive?: boolean;
-  /** Fallback material strength. Zero disables all material effects. */
-  blurIntensity?: number;
   borderRadius?: number;
 };
 export type ToastSound =

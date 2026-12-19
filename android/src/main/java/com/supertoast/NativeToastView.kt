@@ -232,35 +232,64 @@ class NativeToastView(
     }
   }
 
-  // Reveal the background with a rounded clip. Text keeps its natural aspect ratio.
+  var islandLift = 0
+    private set
+
+  fun setIslandLift(lift: Int) {
+    if (islandLift == lift) return
+    setPadding(paddingLeft, paddingTop - islandLift + lift, paddingRight, paddingBottom)
+    islandLift = lift
+  }
+
+  private var revealAnimator: ValueAnimator? = null
+  private var revealFraction = 1f
+  private var previousIslandWidth = 0
+  private val islandOutline = object : ViewOutlineProvider() {
+    override fun getOutline(view: View, outline: Outline) {
+      val docked = islandLift > 0
+      val updating = previousIslandWidth > 0
+      val seedWidth = if (updating) previousIslandWidth else dpInt(if (docked) 44f else 104f)
+      val seedHeight = if (updating) height else dpInt(34f)
+      val insetX = ((width - seedWidth).coerceAtLeast(0) * (1f - revealFraction) / 2).roundToInt()
+      val insetY = ((height - seedHeight).coerceAtLeast(0) * (1f - revealFraction)).roundToInt()
+      outline.setRoundRect(insetX, if (docked) 0 else insetY / 2,
+        width - insetX, height - if (docked) insetY else insetY / 2, dp(config.style.borderRadiusDp))
+    }
+  }
+
+  // Grow the shell from the camera without stretching the text or icons.
   fun revealIsland(previousWidth: Int = 0) {
     if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return
-    val from = if (previousWidth > 0) previousWidth else dpInt(126f)
-    var fraction = 0f
+    previousIslandWidth = previousWidth
     clipToOutline = true
-    outlineProvider = object : ViewOutlineProvider() {
-      override fun getOutline(view: View, outline: Outline) {
-        val insetX = ((width - from).coerceAtLeast(0) * (1f - fraction) / 2).roundToInt()
-        val insetY = if (previousWidth > 0) 0 else ((height - dpInt(34f)) * (1f - fraction) / 2).roundToInt()
-        outline.setRoundRect(insetX, insetY, width - insetX, height - insetY, dp(config.style.borderRadiusDp))
-      }
-    }
+    outlineProvider = islandOutline
     revealAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-      duration = 440
+      duration = (config.motionMs * 1.5f).toLong()
       interpolator = android.view.animation.PathInterpolator(0.2f, 0.8f, 0.2f, 1f)
       addUpdateListener {
-        fraction = it.animatedFraction
+        revealFraction = it.animatedFraction
         invalidateOutline()
       }
       start()
     }
   }
 
-  private var revealAnimator: ValueAnimator? = null
+  fun collapseIsland(fraction: Float) {
+    revealAnimator?.cancel()
+    revealAnimator = null
+    previousIslandWidth = 0
+    clipToOutline = true
+    outlineProvider = islandOutline
+    revealFraction = 1f - fraction
+    invalidateOutline()
+  }
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     val spec = if (config.fitContent) {
-      val limit = minOf(resources.displayMetrics.widthPixels - dpInt(32f), dpInt(500f))
+      val limit = if (islandLift > 0) {
+        // Leave room on both sides for the clock and status icons.
+        (resources.displayMetrics.widthPixels - dpInt(184f)).coerceIn(dpInt(172f), dpInt(240f))
+      } else minOf(resources.displayMetrics.widthPixels - dpInt(32f), dpInt(500f))
       MeasureSpec.makeMeasureSpec(minOf(MeasureSpec.getSize(widthMeasureSpec), limit), MeasureSpec.AT_MOST)
     } else widthMeasureSpec
     super.onMeasure(spec, heightMeasureSpec)

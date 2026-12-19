@@ -49,7 +49,8 @@ export function resolvePosition(
   options: ToastOptions,
   config = toastHostConfig
 ): ToastPosition {
-  const preset = presets[options.preset ?? config.preset ?? 'default'];
+  const preset =
+    presets[options.preset ?? config.preset ?? 'default'] ?? presets.default;
   return (
     options.position ??
     config.position ??
@@ -230,7 +231,7 @@ export function resolveToast(
 ): NativeToastOptions {
   const toastOptions = config.toastOptions ?? {};
   const name = options.preset ?? config.preset ?? 'default';
-  const preset = presets[name];
+  const preset = presets[name] ?? presets.default;
   const scheme = preset.dark
     ? 'dark'
     : resolveScheme(options.invert ?? config.invert ?? false, config);
@@ -256,14 +257,6 @@ export function resolveToast(
       : animation;
   const island = name === 'island';
   const appearance = { ...config.appearance, ...options.appearance };
-  const background = island
-    ? 'solid'
-    : (appearance.background ?? (name === 'glass' ? 'liquidGlass' : 'solid'));
-  const blurIntensity =
-    background !== 'solid'
-      ? Math.max(0, Math.min(100, appearance.blurIntensity ?? 60))
-      : 0;
-  const liquidGlass = background === 'liquidGlass' && blurIntensity > 0;
   const tone = variant === 'loading' ? 'info' : variant;
   const rich =
     !island &&
@@ -306,11 +299,6 @@ export function resolveToast(
     id,
     variant,
     island,
-    blurIntensity,
-    glassStyle: liquidGlass ? (appearance.glassStyle ?? 'regular') : 'none',
-    glassInteractive: liquidGlass && (appearance.interactive ?? false),
-    glassTinted: liquidGlass && !!rich,
-    darkMaterial: scheme === 'dark',
     enterMotion: motion?.enter ?? 'default',
     exitMotion: motion?.exit ?? 'default',
     motionMs: Math.max(0, motion?.duration ?? 300),
@@ -360,14 +348,6 @@ export function resolveToast(
         padding: 16,
       },
       preset.style,
-      blurIntensity > 0
-        ? {
-            backgroundColor:
-              scheme === 'dark'
-                ? 'rgba(24,19,19,0.88)'
-                : 'rgba(255,255,255,0.88)',
-          }
-        : undefined,
       rich && { backgroundColor: rich.background, borderColor: rich.border },
       { borderRadius: appearance.borderRadius },
       toastOptions.style,

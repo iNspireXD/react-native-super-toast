@@ -223,11 +223,11 @@ toast('Message archived', { preset: 'snackbar', action: { label: 'Undo', onClick
 | `banner` | Wide card with smaller corners |
 | `snackbar` | Dark card at the bottom unless a position is configured |
 | `minimal` | Content-sized card with narrow margins and small corners |
-| `glass` | Liquid Glass on iOS 26+ with native blur and translucent fallbacks |
 
-Explicit styles take precedence. On portrait iPhones with a tall top safe area,
-the foremost top-center island expands around the camera area. A custom top
-offset keeps it separate. Other positions and devices use a floating capsule.
+Explicit styles take precedence. In portrait, the front top-center island
+expands around the camera on iPhones with a tall top safe area and Android
+phones that report a small centered camera cutout. A custom top offset,
+Android multi-window mode, or another position keeps the capsule floating.
 This is an in-app presentation and does not create a system Live Activity.
 Reuse the toast ID to transition between states. Bars span the content width
 and progress updates interpolate from the currently displayed value.
@@ -341,36 +341,6 @@ on the host or override it in a toast. Available names are `slide`, `spring`,
 `pop`, `fade`, `drop`, `zoom`, `expand`, `shake`, and `none`. These control the
 card independently of icon drawing. Leaving animation unset keeps preset motion.
 
-### Native materials
-
-Use `preset: 'glass'` for regular Liquid Glass on iOS 26+ when built with
-the iOS 26 SDK or later. To customize the material on any non-island preset,
-set `appearance` on the toast or `ToastHost`.
-
-```tsx
-toast.success('Changes saved', {
-  preset: 'glass',
-  richColors: true,
-  appearance: {
-    background: 'liquidGlass',
-    glassStyle: 'regular',
-    interactive: true,
-  },
-});
-```
-
-Choose `'regular'` for readability or `'clear'` for more transparency.
-On Liquid Glass, `richColors` tints the surface using the variant icon color.
-Set `interactive: true` to enable native touch feedback. Both options default
-to off. In the example playground, select **glass** to compare materials.
-
-Older iOS versions and SDKs use system blur. Android uses window blur on
-Android 12+ when available and a translucent surface otherwise. Use
-`appearance: { background: 'blur', blurIntensity: 60 }` to select blur
-even on iOS 26. Intensity controls blur strength up to 100. Zero disables
-both effects. Reduce Transparency on iOS forces an opaque background,
-and island toasts always keep their solid shell.
-
 ### Optional audio
 
 `<ToastHost sounds={{ success: 'chime', error: 'error', info: 'pop', warning: 'alert' }} />`
@@ -432,7 +402,7 @@ also demonstrates hold-to-pause, undo, expanding a receipt and live updates.
 | Option                                                                                     | Type                                          | Description                                              |
 | ------------------------------------------------------------------------------------------ | --------------------------------------------- | -------------------------------------------------------- |
 | `animation` | `ToastAnimation` | [Card motion](#card-motion) and duration. |
-| `appearance` | `ToastAppearance` | [Background material](#native-materials) and blur. |
+| `appearance` | `ToastAppearance` | Override the preset’s corner radius with `borderRadius`. |
 | `sound`  | `ToastSound`  | Play a local cue or mute with `false`. |
 | `gestures` | `ToastGestures` | Override host [gestures](#gestures). |
 | `onLongPress`, `onSwipeLeft`, `onSwipeRight` | `() => void`  | Handle a hold or directional swipe. |
@@ -469,7 +439,7 @@ also demonstrates hold-to-pause, undo, expanding a receipt and live updates.
 | ------------------------- | -------------- | --------------------------------------------------------------------------------------- |
 | `queue`  | Disabled    | [Queue excess cards](#delays-and-queues) by position. |
 | `animation` | Preset motion | Default [entrance and exit](#card-motion). |
-| `appearance` | Preset style | Default [background material](#native-materials). |
+| `appearance` | Preset style | Default corner radius via `borderRadius`. |
 | `sound`, `sounds` | Off         | [Audio cue](#optional-audio) and per-variant overrides. |
 | `gestures` | —           | Configure [touch, swipe, and long press](#gestures). |
 | `preset` | `'default'` | Visual preset. |

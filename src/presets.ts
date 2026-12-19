@@ -36,13 +36,6 @@ export const presets: Record<ToastPreset, Preset> = {
     style: { borderRadius: 8, paddingHorizontal: 16, paddingVertical: 12 },
   },
   minimal: { fitContent: true, style: { borderRadius: 6, padding: 8 } },
-  glass: {
-    style: {
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.45)',
-      borderRadius: 22,
-    },
-  },
 };
 
 export function clampProgress(value: number) {
