@@ -99,13 +99,11 @@ class ToastDialogHost(
     entries.add(entry)
 
     markEntryAnimationInProgress()
+    // New dialogs already sit above open modals. React to a change in focus here,
+    // since rebuilding an already visible stack cuts off its entrance animations.
     attachActivityListeners(activity)
     scheduleTimer(entry, config.durationMs)
     evictOverflow(config)
-
-    if (activity.window?.decorView?.hasWindowFocus() == false) {
-      scheduleZOrderMaintenance()
-    }
   }
 
   fun dismiss(id: String?) {
