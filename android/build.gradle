@@ -27,7 +27,13 @@ buildscript {
 
 
 apply plugin: "com.android.library"
-apply plugin: "kotlin-android"
+
+// AGP 9+ ships built-in Kotlin support (React Native 0.89+ opts out with
+// android.builtInKotlin=false for now). Applying kotlin-android on top of
+// built-in Kotlin fails the build, so only apply it when it is missing.
+if (project.extensions.findByName("kotlin") == null) {
+  apply plugin: "kotlin-android"
+}
 
 apply plugin: "com.facebook.react"
 

@@ -334,14 +334,15 @@ toast('Font icon', {
 | Environment             | Current scope                                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | iOS and Android         | Native implementations are included for both platforms.                                                                  |
-| React Native            | The example app uses React Native 0.85.0 and React 19.2.3. A wider version range has not been established here.          |
-| Architecture            | Uses a code-generated TurboModule. Validate other React Native versions and architecture configurations before adopting. |
+| React Native            | 0.85.0 and newer. The example app uses React Native 0.85.0 and React 19.2.3.                             |
+| Architecture            | New Architecture only (code-generated TurboModule). The legacy bridge architecture is not supported.                     |
+| iOS                     | Installed with CocoaPods, like other React Native libraries. Minimum iOS version follows your React Native version.      |
+| Android                 | minSdk 24. Builds with AGP 8 and AGP 9, with or without AGP built-in Kotlin.                                             |
 | Expo Go                 | Cannot load this package's custom native module.                                                                         |
 | Expo development builds | A native build containing the module is required; this repository does not include an Expo validation app.               |
 | Web                     | No web implementation is included.                                                                                       |
 
-The example app's configured versions are a reference, not a claim that every
-older or newer version is supported.
+React Native versions older than 0.85 are not supported.
 
 ## Troubleshooting
 
