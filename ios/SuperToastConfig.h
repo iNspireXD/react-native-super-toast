@@ -54,7 +54,22 @@ FOUNDATION_EXTERN UIColor *_Nullable SuperToastColorFromString(NSString *_Nullab
 @interface SuperToastConfig : NSObject
 @property (nonatomic, copy) NSString *toastId;
 @property (nonatomic, copy) NSString *variant;
+@property (nonatomic) BOOL fitContent;
+@property (nonatomic) BOOL island;
+@property (nonatomic, copy) NSString *sound;
+@property (nonatomic) CGFloat motionMs;
+@property (nonatomic, copy) NSString *exitMotion;
+@property (nonatomic, copy) NSString *enterMotion;
+@property (nonatomic) BOOL longPressEnabled;
+@property (nonatomic) BOOL swipeEnabled;
+@property (nonatomic) BOOL rubberBand;
+@property (nonatomic) BOOL thresholdHaptic;
+@property (nonatomic) BOOL pauseOnTouch;
+@property (nonatomic) BOOL countdown;
+@property (nonatomic) CGFloat progress;
+@property (nonatomic, copy) NSString *progressStyle;
 @property (nonatomic, copy) NSString *title;
+@property (nonatomic) NSInteger duplicateCount;
 @property (nonatomic, copy, nullable) NSString *toastDescription;
 @property (nonatomic, strong, nullable) SuperToastIconConfig *icon;
 @property (nonatomic, strong) UIColor *iconColor;
@@ -65,7 +80,10 @@ FOUNDATION_EXTERN UIColor *_Nullable SuperToastColorFromString(NSString *_Nullab
 @property (nonatomic) BOOL closeButton;
 @property (nonatomic, strong) UIColor *closeButtonColor;
 @property (nonatomic, copy) NSString *swipeDirection;
-@property (nonatomic) BOOL haptic;
+@property (nonatomic, copy) NSString *haptic;
+@property (nonatomic, copy) NSString *actionHaptic;
+@property (nonatomic, copy) NSString *dismissHaptic;
+@property (nonatomic) NSTimeInterval iconAnimationDuration;
 @property (nonatomic) BOOL enableStacking;
 @property (nonatomic) BOOL expandOnPress;
 @property (nonatomic) NSInteger visibleToasts;

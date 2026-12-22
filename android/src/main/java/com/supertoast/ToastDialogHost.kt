@@ -43,13 +43,15 @@ class ToastDialogHost(
   private class Entry(
     var config: ToastConfig,
     var dialog: Dialog,
-    var container: FrameLayout,
+    var container: ToastContainer,
     var view: NativeToastView,
   ) {
     var dismissRunnable: Runnable? = null
     var dismissAtUptimeMs = 0L
     var remainingMs = 0L
     var timerPaused = false
+    var manuallyPaused = false
+    var countdownTick: Runnable? = null
     var dismissing = false
     var swiping = false
     var hasEntered = false
@@ -97,13 +99,11 @@ class ToastDialogHost(
     entries.add(entry)
 
     markEntryAnimationInProgress()
+    // New dialogs already sit above open modals. React to a change in focus here,
+    // since rebuilding an already visible stack cuts off its entrance animations.
     attachActivityListeners(activity)
     scheduleTimer(entry, config.durationMs)
     evictOverflow(config)
-
-    if (activity.window?.decorView?.hasWindowFocus() == false) {
-      scheduleZOrderMaintenance()
-    }
   }
 
   fun dismiss(id: String?) {
@@ -112,15 +112,52 @@ class ToastDialogHost(
       .forEach { dismissEntry(it, eventType = null) }
   }
 
+  fun setProgress(id: String, progress: Float) {
+    val entry = activeEntry(id) ?: return
+    entry.config = entry.config.copy(progress = progress)
+    entry.view.updateProgress(progress)
+  }
+
+  fun setPaused(id: String, paused: Boolean) {
+    val entry = activeEntry(id) ?: return
+    entry.manuallyPaused = paused
+    if (paused) pauseTimer(entry) else if (!entry.swiping) resumeTimer(entry)
+  }
+
   fun wiggle(id: String) {
     activeEntry(id)?.view?.wiggle()
   }
 
   private fun update(entry: Entry, config: ToastConfig, activity: Activity) {
+    if (config.duplicateCount > entry.config.duplicateCount) {
+      entry.config = config
+      entry.view.updateCount(config.duplicateCount)
+      scheduleTimer(entry, config.durationMs)
+      if (entry.swiping) pauseTimer(entry)
+      return
+    }
+    entry.container.finishResize()
+    val previous = entry.view
     val view = createView(activity, config)
-    entry.container.removeAllViews()
-    entry.container.addView(view, cardLayoutParams())
+    val before = entry.config
+    val completing = before.progress >= 0 && config.progress < 0
+    val motion = config.motionMs > 0 && config.enterMotion != "none" &&
+      (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())
+    val resize = motion && previous.isLaidOut && before.position == config.position &&
+      !before.island && !config.island && (config.expandable || completing)
+    if (!resize) entry.container.removeAllViews()
+    entry.container.addView(view, cardLayoutParams(config))
     entry.dialog.window?.let { configureWindow(it, config) }
+    if (resize) {
+      entry.container.resize(previous, view)
+    } else if (motion) {
+      if (config.island && config.enterMotion == "default" && previous.width > 0) view.revealIsland(previous.width)
+      if (completing) {
+        view.alpha = 0f
+        view.translationY = dp(5f).toFloat()
+        view.animate().alpha(1f).translationY(0f).setDuration(220).start()
+      }
+    }
     entry.config = config
     entry.view = view
     entry.swiping = false
@@ -137,6 +174,7 @@ class ToastDialogHost(
 
   private fun createView(activity: Activity, config: ToastConfig): NativeToastView =
     NativeToastView(activity, config, listenerFor(config.id)).apply {
+      if (config.island) setIslandLift(islandLift(activity, config))
       addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
         if (bottom - top != oldBottom - oldTop) {
           mainHandler.post { layoutIfPossible() }
@@ -144,19 +182,24 @@ class ToastDialogHost(
       }
     }
 
-  private fun cardLayoutParams() = FrameLayout.LayoutParams(
-    min(screenWidthPx() - dp(32f), dp(MAX_WIDTH_DP)),
+  private fun cardLayoutParams(config: ToastConfig) = FrameLayout.LayoutParams(
+    if (config.fitContent) ViewGroup.LayoutParams.WRAP_CONTENT else min(screenWidthPx() - dp(32f), dp(MAX_WIDTH_DP)),
     ViewGroup.LayoutParams.WRAP_CONTENT,
+    when (config.position) {
+      "bottom-center" -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+      "center" -> Gravity.CENTER
+      else -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+    },
   )
 
   private fun present(activity: Activity, config: ToastConfig, initialY: Int): Entry? {
     val view = createView(activity, config)
-    val container = FrameLayout(activity).apply {
+    val container = ToastContainer(activity).apply {
       clipChildren = false
       clipToPadding = false
       val padding = dp(SHADOW_PADDING_DP)
       setPadding(padding, padding, padding, padding)
-      addView(view, cardLayoutParams())
+      addView(view, cardLayoutParams(config))
     }
     val dialog = Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar)
 
@@ -205,6 +248,7 @@ class ToastDialogHost(
 
     override fun onAction() {
       val entry = activeEntry(id) ?: return
+      entry.view.playToastHaptic(entry.config.actionHaptic)
       emitEvent(id, "action")
       dismissEntry(entry, eventType = null)
     }
@@ -217,7 +261,23 @@ class ToastDialogHost(
       activeEntry(id)?.let { dismissEntry(it, "dismiss") }
     }
 
+    override fun onTouching(active: Boolean) {
+      val entry = activeEntry(id) ?: return
+      if (active) pauseTimer(entry) else resumeTimer(entry)
+    }
+
+    override fun onHold() {
+      val entry = activeEntry(id) ?: return
+      if (entry.config.enableStacking) {
+        expandedPositions.add(entry.config.position)
+        layoutIfPossible()
+      }
+      emitEvent(id, "longPress")
+    }
+
+    private var crossed = false
     override fun onSwipeStart() {
+      crossed = false
       val entry = activeEntry(id) ?: return
       cancelAnimator(entry)
       entry.swiping = true
@@ -237,10 +297,14 @@ class ToastDialogHost(
         setWindowPosition(window, y = entry.restingY + translation.roundToInt())
         dp(60f).toFloat()
       }
-      entry.container.alpha = (1f + offsetPx / distance).coerceIn(0f, 1f)
+      val travel = if (entry.config.swipeDirection == "horizontal") -kotlin.math.abs(offsetPx) else offsetPx
+      val beyond = travel < if (entry.view.swipesHorizontally) -distance * 0.25f else -dp(20f).toFloat()
+      if (beyond && !crossed && entry.config.thresholdHaptic) entry.view.playToastHaptic("selection")
+      crossed = beyond
+      entry.container.alpha = (1f + travel / distance).coerceIn(0f, 1f)
     }
 
-    override fun onSwipeEnd(offsetPx: Float) {
+    override fun onSwipeEnd(offsetPx: Float, velocity: Float) {
       val entry = activeEntry(id) ?: return
       entry.swiping = false
       val threshold = if (entry.view.swipesHorizontally) {
@@ -248,9 +312,20 @@ class ToastDialogHost(
       } else {
         -dp(20f).toFloat()
       }
-      if (offsetPx < threshold) {
-        dismissEntry(entry, "dismiss")
+      val horizontal = entry.config.swipeDirection == "horizontal"
+      val right = horizontal && offsetPx > 0f
+      val travel = if (right) -offsetPx else offsetPx
+      val speed = if (right) -velocity else velocity
+      if (travel < threshold || (travel < 0 && speed < -dp(800f))) {
+        dismissEntry(entry, when {
+          right -> "swipeRight"
+          horizontal -> "swipeLeft"
+          else -> "dismiss"
+        })
       } else {
+        if (!horizontal && offsetPx > dp(10f) && expandedPositions.remove(entry.config.position)) {
+          layoutIfPossible()
+        }
         restoreSwipe(entry)
       }
     }
@@ -263,7 +338,7 @@ class ToastDialogHost(
     val startAlpha = entry.container.alpha
     val targetY = entry.restingY
 
-    animate(entry, SWIPE_RESTORE_MS, easeOutQuart, targetY) { fraction ->
+    animate(entry, SWIPE_RESTORE_MS, android.view.animation.OvershootInterpolator(0.9f), targetY) { fraction ->
       setWindowPosition(
         window,
         x = lerp(startX, 0, fraction),
@@ -286,13 +361,14 @@ class ToastDialogHost(
     if (
       active.size <= 1 ||
       !front.config.enableStacking ||
-      !front.config.expandOnPress
+      !front.config.expandOnPress && !front.config.longPressEnabled
     ) {
       expandedPositions.remove(position)
     }
     val stacking = front.config.enableStacking && position !in expandedPositions
     val gap = dp(front.config.gapDp)
-    val frontHeight = front.view.height
+    // Stack distances use the row height below the camera, excluding the shell above it.
+    val frontHeight = front.view.height - front.view.islandLift
     // Center toasts re-center in the space the keyboard leaves above it.
     val centerLift = if (position == "center") {
       max(0, keyboardInset(activity) - systemInsets(activity).second) / 2
@@ -302,7 +378,9 @@ class ToastDialogHost(
     var cursor = 0
 
     active.forEachIndexed { depth, entry ->
-      val height = entry.view.height
+      val height = entry.view.height - entry.view.islandLift
+      val lift = if (depth == 0 && entry.config.island) islandLift(activity, entry.config) else 0
+      entry.view.setIslandLift(lift)
       val distance = if (stacking) {
         max(0, frontHeight - height) + depth * dp(STACK_GAP_DP)
       } else {
@@ -313,7 +391,10 @@ class ToastDialogHost(
       val window = entry.dialog.window ?: return@forEachIndexed
       entry.restingY = when (position) {
         "center" -> distance + height / 2 - frontHeight / 2 - centerLift
-        else -> edgeInset(activity, entry.config) + distance - dp(SHADOW_PADDING_DP)
+        else -> {
+          val inset = if (lift > 0) dockedRowInset(activity) - lift else edgeInset(activity, entry.config)
+          inset + distance - entry.container.paddingTop
+        }
       }
       setTouchable(window, !stacking || depth == 0)
       applyScale(entry, if (stacking) max(0.85f, 1f - depth * 0.05f) else 1f)
@@ -330,15 +411,42 @@ class ToastDialogHost(
     entry.hasEntered = true
     val targetY = entry.restingY
     // Sonner enters from 20pt above at the top and 50pt below elsewhere.
-    val startY = targetY + when (entry.config.position) {
+    val motion = entry.config.enterMotion
+    if (motion == "none" || entry.config.motionMs == 0f) {
+      entry.view.alpha = 1f
+      setWindowPosition(window, x = 0, y = targetY)
+      return
+    }
+    if (entry.config.island && motion == "default") entry.view.revealIsland()
+    if (motion != "default" && motion != "slide") {
+      val view = entry.view
+      when (motion) {
+        "zoom", "pop", "expand" -> {
+          view.scaleX = when (motion) { "zoom" -> 0.55f; "expand" -> 0.45f; else -> 0.82f }
+          view.scaleY = if (motion == "expand") 0.9f else view.scaleX
+        }
+        "shake" -> view.translationX = -dp(14f).toFloat()
+      }
+      val animator = view.animate().scaleX(1f).scaleY(1f).translationX(0f)
+        .setDuration(entry.config.motionMs.toLong())
+      animator.setInterpolator(android.view.animation.OvershootInterpolator(if (motion == "shake") 5f else 1.3f))
+      animator.start()
+    }
+    val startY = when {
+      motion == "drop" -> targetY - dp(90f)
+      motion == "spring" -> targetY - dp(28f)
+      entry.config.island || (motion != "default" && motion != "slide") -> targetY
+      else -> targetY + when (entry.config.position) {
       "top-center" -> -dp(20f)
       "bottom-center" -> -dp(50f)
       else -> dp(50f)
+      }
     }
     val view = entry.view
     setWindowPosition(window, x = 0, y = startY)
 
-    animate(entry, ENTER_MS, easeOutQuart, targetY) { fraction ->
+    val easing = if (motion == "spring") android.view.animation.OvershootInterpolator(1.4f) else easeOutQuart
+    animate(entry, entry.config.motionMs.toLong(), easing, targetY) { fraction ->
       setWindowPosition(window, y = lerp(startY, targetY, fraction))
       view.alpha = fraction
     }
@@ -363,7 +471,7 @@ class ToastDialogHost(
     val container = entry.container
     if (container.scaleX == scale) return
 
-    val padding = dp(SHADOW_PADDING_DP).toFloat()
+    val padding = container.paddingTop.toFloat()
     container.pivotX = container.width / 2f
     container.pivotY = when (entry.config.position) {
       "top-center" -> container.height - padding
@@ -380,9 +488,13 @@ class ToastDialogHost(
 
   private fun dismissEntry(entry: Entry, eventType: String?) {
     if (entry.dismissing) return
+    entry.container.finishResize()
     entry.dismissing = true
     entry.swiping = false
     cancelTimer(entry)
+    if (eventType == "dismiss" || eventType == "cancel" || eventType?.startsWith("swipe") == true) {
+      entry.view.playToastHaptic(entry.config.dismissHaptic)
+    }
     eventType?.let { emitEvent(entry.config.id, it) }
 
     val window = entry.dialog.window
@@ -399,7 +511,19 @@ class ToastDialogHost(
       it !== entry && !it.dismissing && it.config.position == entry.config.position
     }
     val swipedVertically = startY != entry.restingY
-    val distance = dp(if (hasSiblings && !swipedVertically) 8f else 150f)
+    val motion = entry.config.exitMotion
+    if (motion == "none" || entry.config.motionMs == 0f) {
+      removeEntry(entry, emitRemoved = true)
+      layoutIfPossible()
+      return
+    }
+    val collapse = entry.config.island && motion == "default" && startX == 0 && !swipedVertically
+    val shrink = motion in listOf("expand", "pop", "zoom")
+    val distance = when {
+      startX != 0 || collapse || shrink || motion == "fade" -> 0
+      hasSiblings && !swipedVertically -> dp(8f)
+      else -> dp(150f)
+    }
     val direction = when {
       startY < entry.restingY -> -1
       startY > entry.restingY -> 1
@@ -415,8 +539,8 @@ class ToastDialogHost(
     setTouchable(window, false)
     animate(
       entry,
-      EXIT_MS,
-      easeInOutCubic,
+      if (startX != 0) min(220L, entry.config.motionMs.toLong()) else entry.config.motionMs.toLong(),
+      if (startX != 0) easeOutQuart else easeInOutCubic,
       targetY = null,
       onEnd = { removeEntry(entry, emitRemoved = true) },
     ) { fraction ->
@@ -425,6 +549,12 @@ class ToastDialogHost(
         x = lerp(startX, targetX, fraction),
         y = startY + (direction * distance * fraction).roundToInt(),
       )
+      if (collapse) {
+        entry.view.collapseIsland(fraction)
+      } else if (shrink) {
+        entry.view.scaleX = 1f - fraction * 0.36f
+        entry.view.scaleY = 1f - fraction * 0.24f
+      }
       entry.container.alpha = startAlpha * (1f - fraction)
     }
 
@@ -436,6 +566,7 @@ class ToastDialogHost(
 
     cancelTimer(entry)
     cancelAnimator(entry)
+    entry.container.finishResize()
     entry.container.animate().cancel()
     try {
       entry.dialog.dismiss()
@@ -518,22 +649,37 @@ class ToastDialogHost(
     entry.dismissRunnable = runnable
     entry.dismissAtUptimeMs = SystemClock.uptimeMillis() + delayMs
     mainHandler.postDelayed(runnable, delayMs)
+    if (entry.config.countdown) {
+      val tick = object : Runnable {
+        override fun run() {
+          val left = entry.dismissAtUptimeMs - SystemClock.uptimeMillis()
+          entry.view.updateProgress((left.toFloat() / entry.config.durationMs).coerceIn(0f, 1f))
+          if (left > 0) mainHandler.postDelayed(this, 80)
+        }
+      }
+      entry.countdownTick = tick
+      mainHandler.post(tick)
+    }
+    if (entry.manuallyPaused) pauseTimer(entry)
   }
 
   private fun pauseTimer(entry: Entry) {
     val runnable = entry.dismissRunnable ?: return
     mainHandler.removeCallbacks(runnable)
+    entry.countdownTick?.let { mainHandler.removeCallbacks(it) }
     entry.dismissRunnable = null
     entry.remainingMs = max(0L, entry.dismissAtUptimeMs - SystemClock.uptimeMillis())
     entry.timerPaused = true
   }
 
   private fun resumeTimer(entry: Entry) {
-    if (!entry.timerPaused) return
+    if (!entry.timerPaused || entry.manuallyPaused) return
     scheduleTimer(entry, max(entry.remainingMs, 1000L))
   }
 
   private fun cancelTimer(entry: Entry) {
+    entry.countdownTick?.let { mainHandler.removeCallbacks(it) }
+    entry.countdownTick = null
     entry.dismissRunnable?.let { mainHandler.removeCallbacks(it) }
     entry.dismissRunnable = null
     entry.dismissAtUptimeMs = 0L
@@ -559,7 +705,11 @@ class ToastDialogHost(
       "center" -> Gravity.CENTER
       else -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
     }
-    attrs.width = WindowManager.LayoutParams.WRAP_CONTENT
+    // Keep the window centered while the pill grows. Android 13+ lets us
+    // pass touches outside the visible card through to the app below.
+    attrs.width = if (config.expandable && Build.VERSION.SDK_INT >= 33) {
+      min(screenWidthPx() - dp(32f), dp(MAX_WIDTH_DP)) + 2 * dp(SHADOW_PADDING_DP)
+    } else WindowManager.LayoutParams.WRAP_CONTENT
     attrs.height = WindowManager.LayoutParams.WRAP_CONTENT
     attrs.windowAnimations = 0
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -584,6 +734,24 @@ class ToastDialogHost(
     val isTouchable = window.attributes.flags and flag == 0
     if (isTouchable == touchable) return
     if (touchable) window.clearFlags(flag) else window.addFlags(flag)
+  }
+
+  // The row has its own vertical padding. Bring it closer to the camera while
+  // keeping the actual text and controls below the safe inset.
+  private fun dockedRowInset(activity: Activity) = systemInsets(activity).first - dp(4f)
+
+  private fun islandLift(activity: Activity, config: ToastConfig): Int {
+    if (Build.VERSION.SDK_INT < 28 || config.position != "top-center" || config.offsetDp != null ||
+      activity.isInMultiWindowMode
+    ) return 0
+    val decor = activity.window.decorView
+    if (decor.width >= decor.height || decor.width < dp(320f)) return 0
+    val bounds = decor.rootWindowInsets?.displayCutout?.boundingRects ?: return 0
+    val camera = bounds.firstOrNull {
+      it.top <= dp(16f) && it.bottom <= dp(56f) && it.width() <= dp(96f) &&
+        kotlin.math.abs(it.centerX() - decor.width / 2) <= dp(8f)
+    } ?: return 0
+    return (dockedRowInset(activity) - max(dp(5f), camera.top - dp(4f))).coerceAtLeast(0)
   }
 
   /** Distance from the anchored screen edge to the card's outer edge. */
@@ -656,9 +824,13 @@ class ToastDialogHost(
     }
     // The keyboard showing, hiding, or resizing relayouts the Activity; React
     // Native's own Keyboard events rely on the same signal.
+    var decorWidth = decorView.width
+    var decorHeight = decorView.height
     val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
       val inset = keyboardInset(decorView)
-      if (inset != lastKeyboardInset) {
+      if (inset != lastKeyboardInset || decorWidth != decorView.width || decorHeight != decorView.height) {
+        decorWidth = decorView.width
+        decorHeight = decorView.height
         lastKeyboardInset = inset
         layoutIfPossible()
       }
@@ -748,7 +920,8 @@ class ToastDialogHost(
     val replacements = mutableListOf<Pair<Entry, Entry>>()
     for (entry in entries) {
       // This is the same toast, not a new presentation: no haptics or entrance.
-      val replacement = present(activity, entry.config.copy(haptic = false), entry.restingY)
+      val restored = entry.config.copy(haptic = "none", sound = "", iconAnimationDurationMs = 0L)
+      val replacement = present(activity, restored, entry.restingY)
       if (replacement == null) {
         replacements.forEach { (_, created) ->
           try {
@@ -764,6 +937,7 @@ class ToastDialogHost(
     }
 
     replacements.forEach { (entry, replacement) ->
+      entry.container.finishResize()
       val oldDialog = entry.dialog
       val oldContainer = entry.container
 
@@ -821,7 +995,6 @@ class ToastDialogHost(
     private val POSITIONS = listOf("top-center", "bottom-center", "center")
 
     private const val ENTER_MS = 300L
-    private const val EXIT_MS = 300L
     private const val REFLOW_MS = 400L
     private const val SWIPE_RESTORE_MS = 250L
 

@@ -1,11 +1,15 @@
 package com.supertoast
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathMeasure
+import android.os.Build
 import android.view.View
+import android.view.animation.LinearInterpolator
 import kotlin.math.min
 
 /**
@@ -15,17 +19,56 @@ import kotlin.math.min
 @SuppressLint("ViewConstructor")
 internal class ToastGlyphView(
   context: Context,
-  glyph: String,
+  private val glyph: String,
   color: Int,
+  private var entranceDurationMs: Long = 0L,
 ) : View(context) {
   private val geometry = GEOMETRY[glyph]
-  private val path = Path()
+  private val strokes = geometry?.paths?.map { points ->
+    val path = Path().apply {
+      moveTo(points[0], points[1])
+      if (points.size == 2) lineTo(points[0] + 0.01f, points[1])
+      for (index in 2 until points.size step 2) lineTo(points[index], points[index + 1])
+    }
+    Stroke(path)
+  }.orEmpty()
+  // Only allocate a measure for a partially drawn stroke.
+  private class Stroke(val path: Path) {
+    val measure by lazy(LazyThreadSafetyMode.NONE) { PathMeasure(path, false) }
+  }
+
+  private val segment = Path()
+  private var animator: ValueAnimator? = null
+  private var progress = 1f
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     style = Paint.Style.STROKE
     strokeCap = Paint.Cap.ROUND
     strokeJoin = Paint.Join.ROUND
     strokeWidth = 2f
     this.color = color
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    val durationMs = entranceDurationMs
+    if (durationMs <= 0L) return
+    entranceDurationMs = 0L
+    if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return
+
+    updateProgress(0f)
+    animator = ValueAnimator.ofFloat(0f, 1f).apply {
+      duration = durationMs
+      interpolator = LinearInterpolator()
+      addUpdateListener { updateProgress(it.animatedFraction) }
+      start()
+    }
+  }
+
+  override fun onDetachedFromWindow() {
+    animator?.cancel()
+    animator = null
+    updateProgress(1f)
+    super.onDetachedFromWindow()
   }
 
   override fun onDraw(canvas: Canvas) {
@@ -43,21 +86,47 @@ internal class ToastGlyphView(
     )
     canvas.scale(scale, scale)
 
-    shape.circles.forEach { (cx, cy, radius) -> canvas.drawCircle(cx, cy, radius, paint) }
-    shape.paths.forEach { points ->
-      if (points.size == 2) {
-        canvas.drawPoint(points[0], points[1], paint)
-      } else {
-        path.reset()
-        path.moveTo(points[0], points[1])
-        for (index in 2 until points.size step 2) {
-          path.lineTo(points[index], points[index + 1])
-        }
-        canvas.drawPath(path, paint)
+    val outline = ((progress - 0.12f) / 0.5f).coerceIn(0f, 1f)
+    shape.circles.forEach { (cx, cy, r) ->
+      canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, 360f * outline, false, paint)
+    }
+    drawStrokes(canvas, outline)
+    canvas.restore()
+  }
+
+  // Scale the view so the overshoot isn't clipped by the icon's drawing bounds.
+  private fun updateProgress(t: Float) {
+    progress = t
+    val scale = when {
+      t < 0.45f -> ease(0.75f, 1f, t / 0.45f)
+      t < 0.7f -> ease(1f, 1.22f, (t - 0.45f) / 0.25f)
+      t < 0.88f -> ease(1.22f, 0.96f, (t - 0.7f) / 0.18f)
+      else -> ease(0.96f, 1f, (t - 0.88f) / 0.12f)
+    }
+    scaleX = scale
+    scaleY = scale
+    invalidate()
+  }
+
+  private fun ease(from: Float, to: Float, t: Float): Float =
+    from + (to - from) * t * t * (3f - 2f * t)
+
+  private fun drawStrokes(canvas: Canvas, outline: Float) {
+    // The first warning path is the triangle. Trace it alongside the circle timeline.
+    val firstMark = if (glyph == "warning") 1 else 0
+    val reveal = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
+    val cursor = firstMark + reveal * (strokes.size - firstMark)
+    strokes.forEachIndexed { index, stroke ->
+      val fraction = if (index < firstMark) outline else cursor - index
+      if (fraction >= 1f) {
+        canvas.drawPath(stroke.path, paint)
+      } else if (fraction > 0f) {
+        val measure = stroke.measure
+        segment.reset()
+        measure.getSegment(0f, measure.length * fraction, segment, true)
+        canvas.drawPath(segment, paint)
       }
     }
-
-    canvas.restore()
   }
 
   private class Geometry(

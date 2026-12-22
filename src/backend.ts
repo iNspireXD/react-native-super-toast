@@ -36,9 +36,13 @@ const button = (value?: NativeToastButton): NativeToastButton | undefined =>
     textStyle: text(value.textStyle),
   };
 
-function toNative(options: NativeToastOptions): NativeToastOptions {
+function toNative(
+  options: NativeToastOptions
+): NativeToastOptions & { animatedIcons: boolean } {
   return {
     ...options,
+    // Builds from before speed presets read only this flag during Fast Refresh.
+    animatedIcons: options.iconAnimationDurationMs > 0,
     icon: options.icon && {
       ...options.icon,
       color: nativeColor(options.icon.color),
@@ -56,8 +60,11 @@ function toNative(options: NativeToastOptions): NativeToastOptions {
 }
 
 export const backend: ToastBackend = {
+  separateDuplicateCount: true,
   show: (options) => NativeSuperToast.show(toNative(options)),
   dismiss: (id) => NativeSuperToast.dismiss(id),
+  setProgress: (id, progress) => NativeSuperToast.setProgress(id, progress),
+  setPaused: (id, paused) => NativeSuperToast.setPaused(id, paused),
   wiggle: (id) => NativeSuperToast.wiggle(id),
   addListener(listener) {
     const subscription = NativeSuperToast.onToastEvent((event) =>

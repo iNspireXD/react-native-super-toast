@@ -2007,7 +2007,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - SuperToast (0.1.0):
+  - SuperToast (0.2.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2360,7 +2360,7 @@ SPEC CHECKSUMS:
   RNGestureHandler: ea542e5ad254ac2d234024168a8b87d723cf9463
   RNReanimated: 80a8d6e0854c9dddedc054efbce746294a8d3a3b
   RNWorklets: 2dd3ec21113976f9cf85f2864b9d9d27d9dedbaa
-  SuperToast: f67185c46be8b8b4994c1d657a5f42af23fba104
+  SuperToast: 26cad1fe23e250d083c901de145f2b48cac3d60d
   Yoga: e83c3121d079541e69f3c5c623faaaf933fb5812
 
 PODFILE CHECKSUM: 1bed8f574a86d7bd90bdbae0b03f7e8f7c9a36e4

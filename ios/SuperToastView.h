@@ -7,6 +7,8 @@ NS_ASSUME_NONNULL_BEGIN
 @class SuperToastView;
 
 @protocol SuperToastViewDelegate <NSObject>
+- (void)toastView:(SuperToastView *)view touching:(BOOL)touching;
+- (void)toastViewDidHold:(SuperToastView *)view;
 - (void)toastViewDidPress:(SuperToastView *)view;
 - (void)toastViewDidPressAction:(SuperToastView *)view;
 - (void)toastViewDidPressCancel:(SuperToastView *)view;
@@ -30,6 +32,8 @@ NS_ASSUME_NONNULL_BEGIN
 /** Converts a normalized swipe offset into a screen translation. */
 - (CGAffineTransform)transformForSwipeOffset:(CGFloat)offset;
 
+- (void)updateCount:(NSInteger)count;
+- (void)updateProgress:(CGFloat)progress;
 - (void)wiggle;
 
 @end

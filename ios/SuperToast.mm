@@ -77,7 +77,22 @@ static SuperToastConfig *SuperToastConfigFrom(NativeToastOptions &options)
 {
   SuperToastConfig *config = [SuperToastConfig new];
   config.toastId = options.id_();
+  config.progress = options.progress();
+  config.progressStyle = options.progressStyle() ?: @"bar";
+  config.fitContent = options.fitContent();
+  config.island = options.island();
+  config.sound = options.sound() ?: @"";
+  config.motionMs = options.motionMs();
+  config.exitMotion = options.exitMotion() ?: @"";
+  config.enterMotion = options.enterMotion() ?: @"";
+  config.longPressEnabled = options.longPressEnabled();
+  config.swipeEnabled = options.swipeEnabled();
+  config.rubberBand = options.rubberBand();
+  config.thresholdHaptic = options.thresholdHaptic();
+  config.pauseOnTouch = options.pauseOnTouch();
+  config.countdown = options.countdown();
   config.variant = options.variant() ?: @"default";
+  config.duplicateCount = options.duplicateCount().value_or(1);
   config.title = options.title() ?: @"";
   config.toastDescription = SuperToastNonBlank(options.description());
   config.icon = SuperToastIcon(options.icon());
@@ -88,7 +103,10 @@ static SuperToastConfig *SuperToastConfigFrom(NativeToastOptions &options)
   config.closeButton = options.closeButton();
   config.closeButtonColor = SuperToastColorFromString(options.closeButtonColor()) ?: UIColor.darkGrayColor;
   config.swipeDirection = options.swipeDirection() ?: @"up";
-  config.haptic = options.haptic();
+  config.haptic = options.haptic() ?: @"none";
+  config.actionHaptic = options.actionHaptic() ?: @"none";
+  config.dismissHaptic = options.dismissHaptic() ?: @"none";
+  config.iconAnimationDuration = options.iconAnimationDurationMs() / 1000.0;
   config.enableStacking = options.enableStacking();
   config.expandOnPress = options.expandOnPress();
   config.visibleToasts = MAX(1, (NSInteger)round(options.visibleToasts()));
@@ -143,6 +161,16 @@ RCT_EXPORT_MODULE(SuperToast)
 - (void)dismiss:(NSString *)toastId
 {
   [self.host dismiss:toastId];
+}
+
+- (void)setProgress:(NSString *)toastId progress:(double)progress
+{
+  [self.host setProgress:progress forToast:toastId];
+}
+
+- (void)setPaused:(NSString *)toastId paused:(BOOL)paused
+{
+  [self.host setPaused:paused forToast:toastId];
 }
 
 - (void)wiggle:(NSString *)toastId

@@ -43,7 +43,23 @@ export type NativeToastButton = {
 export type NativeToastOptions = {
   id: string;
   variant: string;
+  fitContent: boolean;
+  expandable: boolean;
+  island: boolean;
+  sound: string;
+  motionMs: number;
+  exitMotion: string;
+  enterMotion: string;
+  longPressEnabled: boolean;
+  swipeEnabled: boolean;
+  rubberBand: boolean;
+  thresholdHaptic: boolean;
+  pauseOnTouch: boolean;
+  countdown: boolean;
+  progress: number;
+  progressStyle: string;
   title: string;
+  duplicateCount?: number;
   description?: string;
   icon?: NativeToastIcon;
   iconColor: string;
@@ -54,7 +70,11 @@ export type NativeToastOptions = {
   closeButton: boolean;
   closeButtonColor: string;
   swipeDirection: string;
-  haptic: boolean;
+  haptic: string;
+  actionHaptic: string;
+  dismissHaptic: string;
+  /** Zero skips the icon animation. */
+  iconAnimationDurationMs: number;
   enableStacking: boolean;
   expandOnPress: boolean;
   visibleToasts: number;
@@ -76,6 +96,8 @@ export type NativeToastEvent = {
 export interface Spec extends TurboModule {
   show(options: NativeToastOptions): void;
   dismiss(id: string | null): void;
+  setProgress(id: string, progress: number): void;
+  setPaused(id: string, paused: boolean): void;
   wiggle(id: string): void;
   readonly onToastEvent: CodegenTypes.EventEmitter<NativeToastEvent>;
 }

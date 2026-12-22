@@ -23,7 +23,11 @@ import Animated, {
 import { fontIcon, toast, ToastHost } from 'react-native-super-toast';
 import type {
   ToastHostProps,
+  ToastOptions,
+  ToastPreset,
+  ToastMotion,
   ToastId,
+  ToastIconAnimationSpeed,
   ToastPosition,
   ToastSwipeDirection,
   ToastTheme,
@@ -88,6 +92,8 @@ type DemoSettings = {
   enableStacking: boolean;
   expandOnPress: boolean;
   haptic: boolean;
+  animatedIcons: boolean;
+  iconAnimationSpeed: ToastIconAnimationSpeed;
 };
 
 const DEFAULT_SETTINGS: DemoSettings = {
@@ -105,6 +111,8 @@ const DEFAULT_SETTINGS: DemoSettings = {
   enableStacking: false,
   expandOnPress: false,
   haptic: false,
+  animatedIcons: true,
+  iconAnimationSpeed: 'normal',
 };
 
 const DURATION_MS: Record<DurationOption, number> = {
@@ -190,6 +198,115 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
       <View style={styles.actionList}>{children}</View>
+    </View>
+  );
+}
+
+function Playground() {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState('Changes saved');
+  const [variant, setVariant] = useState<
+    'success' | 'info' | 'error' | 'warning'
+  >('success');
+  const [preset, setPreset] = useState<ToastPreset>('island');
+  const [motion, setMotion] = useState<ToastMotion>('spring');
+  const [cue, setCue] = useState<'off' | 'chime' | 'pop' | 'alert' | 'error'>(
+    'off'
+  );
+  const [countdown, setCountdown] = useState<'off' | 'bar' | 'ring' | 'text'>(
+    'off'
+  );
+  const [haptic, setHaptic] = useState(false);
+  const options: ToastOptions = {
+    preset,
+    animation: { enter: motion, exit: 'fade', duration: 400 },
+    ...(cue === 'off' ? {} : { sound: cue }),
+    ...(countdown === 'off' ? {} : { countdown }),
+    haptic: haptic ? 'auto' : false,
+  };
+  const text = title.trim() || 'Changes saved';
+  const snippet = `toast.${variant}(${JSON.stringify(text)}, ${JSON.stringify(options, null, 2)});`;
+  return (
+    <View style={styles.playground}>
+      <ActionButton tone="dark" onPress={() => setOpen(!open)}>
+        {open ? 'Close playground' : 'Open toast playground'}
+      </ActionButton>
+      {open && (
+        <>
+          <TextInput
+            accessibilityLabel="Toast title"
+            style={styles.input}
+            value={title}
+            onChangeText={setTitle}
+          />
+          <SettingChoice
+            label="Type"
+            values={['success', 'info', 'error', 'warning'] as const}
+            value={variant}
+            onChange={setVariant}
+          />
+          <SettingChoice
+            label="Preset"
+            values={
+              [
+                'default',
+                'pill',
+                'island',
+                'compact',
+                'banner',
+                'snackbar',
+                'minimal',
+              ] as const
+            }
+            value={preset}
+            onChange={setPreset}
+          />
+          <SettingChoice
+            label="Entrance"
+            values={
+              [
+                'slide',
+                'fade',
+                'spring',
+                'pop',
+                'drop',
+                'zoom',
+                'shake',
+                'expand',
+                'none',
+              ] as const
+            }
+            value={motion}
+            onChange={setMotion}
+          />
+          <SettingChoice
+            label="Sound"
+            values={['off', 'chime', 'pop', 'alert', 'error'] as const}
+            value={cue}
+            onChange={setCue}
+          />
+          <SettingChoice
+            label="Countdown"
+            values={['off', 'bar', 'ring', 'text'] as const}
+            value={countdown}
+            onChange={setCountdown}
+          />
+          <SettingToggle label="Haptics" value={haptic} onChange={setHaptic} />
+          <ActionButton
+            tone="dark"
+            onPress={() => {
+              Keyboard.dismiss();
+              toast[variant](text, options);
+            }}
+          >
+            Preview toast
+          </ActionButton>
+          <Text style={styles.sectionTitle}>SELECT TO COPY</Text>
+          <Text selectable style={styles.snippet}>
+            {snippet}
+          </Text>
+        </>
+      )}
     </View>
   );
 }
@@ -445,8 +562,41 @@ type DemoSection = {
   demos: Demo[];
 };
 
+// Keep the same toast through the transfer and its completion.
+function demoUpload(progressStyle: 'ring' | 'bar' | 'border' | 'none') {
+  const island = progressStyle === 'ring';
+  const id = toast.progress(island ? 'Uploading' : 'Uploading video', {
+    progress: 0,
+    progressStyle,
+    preset: island ? 'island' : 'default',
+  });
+  let step = 0;
+  const timer = setInterval(() => {
+    step++;
+    if (toast.update(id, { progress: step / 100 }) === undefined) {
+      clearInterval(timer);
+    } else if (step === 100) {
+      clearInterval(timer);
+      // Let the last interpolated segment and 100% label settle.
+      setTimeout(
+        () =>
+          toast.update(id, {
+            variant: 'success',
+            title: island ? 'Uploaded' : 'Upload complete',
+          }),
+        340
+      );
+    }
+  }, 50);
+  return id;
+}
+
 function useDemoSections(iconColor: string): DemoSection[] {
   const lastId = useRef<ToastId | null>(null);
+  const deliveryTimer = useRef<ReturnType<typeof setInterval> | undefined>(
+    undefined
+  );
+  useEffect(() => () => clearInterval(deliveryTimer.current), []);
   const bellImage = useMemo(
     () =>
       FontAwesomeFreeSolid.getImageSourceSync('bell', {
@@ -687,8 +837,12 @@ function useDemoSections(iconColor: string): DemoSection[] {
               }),
           },
           {
-            label: 'Haptic',
-            run: () => toast.success('Payment sent', { haptic: true }),
+            label: 'Success feedback',
+            run: () =>
+              toast.success('Payment sent', {
+                haptic: 'auto',
+                animatedIcons: true,
+              }),
           },
           {
             label: 'No auto-dismiss',
@@ -700,6 +854,167 @@ function useDemoSections(iconColor: string): DemoSection[] {
               }),
           },
         ],
+      },
+      {
+        title: 'INTERACTIONS',
+        demos: [
+          {
+            label: 'Undo with countdown',
+            run: () =>
+              toast.undo('Message archived', {
+                onUndo: () => toast.success('Restored'),
+                onExpire: () => toast('Undo window closed'),
+              }),
+          },
+          {
+            label: 'Tap for receipt',
+            run: () =>
+              toast.success('Payment received', {
+                preset: 'pill',
+                duration: 10000,
+                expandedContent: {
+                  preset: 'default',
+                  description: '$120.00 paid with Visa •••• 4242',
+                  action: { label: 'Done', onClick: () => {} },
+                },
+              }),
+          },
+          {
+            label: 'Message with avatar',
+            run: () =>
+              toast.message('Super Toast', {
+                avatar: require('../assets/logo.png'),
+                description: 'Your download is ready.',
+              }),
+          },
+          {
+            label: 'Hold to pause',
+            run: () =>
+              toast('Hold this toast', {
+                countdown: 'bar',
+                gestures: { pauseOnTouch: true, hapticOnThreshold: true },
+              }),
+          },
+          {
+            label: 'Live delivery',
+            run: () => {
+              clearInterval(deliveryTimer.current);
+              const id = toast.live('delivery', {
+                title: 'Out for delivery',
+                description: 'Your courier is nearby.',
+                variant: 'default',
+                progressStyle: 'ring',
+                progress: 0,
+                styles: { icon: { color: '#16a37a' } },
+                iconAnimationSpeed: 'fast',
+              });
+              const started = Date.now();
+              deliveryTimer.current = setInterval(() => {
+                const elapsed = Date.now() - started;
+                // Leave the completed ring on screen briefly before the checkmark.
+                if (elapsed >= 4300) {
+                  clearInterval(deliveryTimer.current);
+                  toast.update(id, {
+                    title: 'Delivered',
+                    description: 'Left at your front door.',
+                    variant: 'success',
+                    duration: 2500,
+                  });
+                } else {
+                  const progress = Math.min(1, elapsed / 4000);
+                  if (toast.update(id, { progress }) === undefined) {
+                    clearInterval(deliveryTimer.current);
+                  }
+                }
+              }, 50);
+              return id;
+            },
+          },
+          {
+            label: 'Promise with retry',
+            run: () =>
+              toast.promise(wait(1300), {
+                loadingDelay: 200,
+                minimumLoadingDuration: 600,
+                loading: { title: 'Saving', description: 'Draft' },
+                success: { title: 'Saved', description: 'Draft ready' },
+                error: {
+                  title: 'Failed',
+                  action: { label: 'Retry', onClick: () => toast('Retrying') },
+                },
+              }),
+          },
+        ],
+      },
+      {
+        title: 'PRESETS',
+        demos: (
+          [
+            'pill',
+            'compact',
+            'island',
+            'banner',
+            'snackbar',
+            'minimal',
+          ] as const
+        ).map((preset) => ({
+          label: preset[0]!.toUpperCase() + preset.slice(1),
+          run: () => {
+            if (preset === 'island') {
+              return toast.promise(
+                new Promise<void>((resolve) => setTimeout(resolve, 1800)),
+                {
+                  id: 'island-preview',
+                  preset,
+                  loading: 'Saving changes',
+                  success: 'Saved',
+                  error: 'Try again',
+                }
+              );
+            }
+            if (preset === 'snackbar') {
+              return toast('Message archived', {
+                preset,
+                position: 'bottom-center',
+                action: {
+                  label: 'Undo',
+                  onClick: () => toast.success('Restored'),
+                },
+              });
+            }
+            return toast.success('Changes saved', { preset });
+          },
+        })),
+      },
+      {
+        title: 'PROGRESS',
+        demos: (['bar', 'ring', 'border', 'none'] as const).map(
+          (progressStyle) => ({
+            label:
+              progressStyle === 'none'
+                ? 'Percentage only'
+                : 'Upload · ' + progressStyle,
+            run: () => demoUpload(progressStyle),
+          })
+        ),
+      },
+      {
+        title: 'DUPLICATES · TAP REPEATEDLY',
+        demos: (['allow', 'ignore', 'count', 'wiggle', 'replace'] as const).map(
+          (duplicateBehavior) => ({
+            label:
+              duplicateBehavior[0]!.toUpperCase() + duplicateBehavior.slice(1),
+            run: () =>
+              toast.error('Connection lost', {
+                duplicateBehavior,
+                dedupeKey: duplicateBehavior,
+                description:
+                  duplicateBehavior === 'replace'
+                    ? new Date().toLocaleTimeString()
+                    : undefined,
+              }),
+          })
+        ),
       },
       {
         title: 'MULTIPLE',
@@ -890,6 +1205,7 @@ export default function App() {
                 subtitle="Native toasts that render above modals and bottom sheets. Use Settings to change how they look and behave."
               />
 
+              <Playground />
               <KeyboardDemo />
 
               <DemoSections sections={sections} />
@@ -1053,7 +1369,20 @@ export default function App() {
                     onChange={(value) => update('closeButton', value)}
                   />
                   <SettingToggle
-                    label="Haptics"
+                    label="Animated icons"
+                    value={settings.animatedIcons}
+                    onChange={(value) => update('animatedIcons', value)}
+                  />
+                  {settings.animatedIcons && (
+                    <SettingChoice
+                      label="Icon speed"
+                      values={['fast', 'normal', 'slow'] as const}
+                      value={settings.iconAnimationSpeed}
+                      onChange={(value) => update('iconAnimationSpeed', value)}
+                    />
+                  )}
+                  <SettingToggle
+                    label="Automatic haptics"
                     value={settings.haptic}
                     onChange={(value) => update('haptic', value)}
                   />
@@ -1208,7 +1537,9 @@ export default function App() {
               closeButton={settings.closeButton}
               enableStacking={settings.enableStacking}
               expandOnPress={settings.expandOnPress}
-              haptic={settings.haptic}
+              haptic={settings.haptic ? 'auto' : false}
+              animatedIcons={settings.animatedIcons}
+              iconAnimationSpeed={settings.iconAnimationSpeed}
             />
           </SafeAreaView>
         </BottomSheetModalProvider>
@@ -1234,6 +1565,16 @@ const styles = StyleSheet.create({
     letterSpacing: -0.8,
   },
   subtitle: { color: COLORS.muted, fontSize: 14, lineHeight: 20 },
+  playground: { gap: 10 },
+  snippet: {
+    backgroundColor: COLORS.ink,
+    color: COLORS.white,
+    padding: 16,
+    borderRadius: 12,
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
   section: { gap: 10 },
   sectionTitle: {
     color: COLORS.muted,

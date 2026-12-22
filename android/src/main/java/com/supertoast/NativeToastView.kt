@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Typeface
@@ -15,7 +16,6 @@ import android.os.Build
 import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -44,14 +44,32 @@ class NativeToastView(
     fun onAction()
     fun onCancel()
     fun onClose()
+    fun onTouching(active: Boolean)
+    fun onHold()
     fun onSwipeStart()
 
     /** Offset along the swipe axis. Negative values move towards dismissal. */
     fun onSwipeMove(offsetPx: Float)
-    fun onSwipeEnd(offsetPx: Float)
+    fun onSwipeEnd(offsetPx: Float, velocity: Float = 0f)
   }
 
+  private val indicator = if (config.progress >= 0f) ToastProgressView(context, config) else null
+  private val hasBar = indicator != null && config.progressStyle == "bar"
+  private var progressAnimator: ValueAnimator? = null
+  private var displayedProgress = config.progress
+  private var percentage: TextView? = null
+  private var countBadge: ToastCountBadge? = null
+  private var countIndex = 0
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+  private val hold = Runnable {
+    if (!isSwiping && isTapCandidate) {
+      isTapCandidate = false
+      listener.onHold()
+    }
+  }
+  private var lastOffset = 0f
+  private var lastTime = 0L
+  private var velocity = 0f
   private var downX = 0f
   private var downY = 0f
   private var isSwiping = false
@@ -59,7 +77,7 @@ class NativeToastView(
   private var wiggleAnimator: ValueAnimator? = null
 
   val swipesHorizontally: Boolean
-    get() = config.swipeDirection == "left" || config.swipeDirection == "right"
+    get() = config.swipeDirection == "horizontal" || config.swipeDirection == "left" || config.swipeDirection == "right"
 
   fun swipeTranslation(offsetPx: Float): Float {
     val screenTranslation =
@@ -76,22 +94,24 @@ class NativeToastView(
     gravity = if (config.description == null) Gravity.CENTER_VERTICAL else Gravity.TOP
     isClickable = true
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-    contentDescription = listOfNotNull(config.title.takeIf { it.isNotBlank() }, config.description)
-      .joinToString(". ")
+    updateAccessibilityLabel()
 
     background = boxBackground(config.style)
     elevation = dp(4f)
+    if (config.island) {
+      minimumWidth = dpInt(if (indicator != null || config.description != null) 248f else 182f)
+    }
     setPadding(
       dp(config.style.paddingHorizontalDp).roundToInt(),
       dp(config.style.paddingVerticalDp).roundToInt(),
       dp(config.style.paddingHorizontalDp).roundToInt(),
-      dp(config.style.paddingVerticalDp).roundToInt(),
+      dpInt(config.style.paddingVerticalDp + if (hasBar) 14f else 0f),
     )
 
     createIconView()?.let { iconView ->
       val params = iconView.layoutParams as? LayoutParams
         ?: LayoutParams(dpInt(20f), dpInt(20f))
-      params.marginEnd = dpInt(16f)
+      params.marginEnd = dpInt(if (config.fitContent) 10f else 16f)
       addView(iconView, params)
     }
 
@@ -132,7 +152,27 @@ class NativeToastView(
       )
     }
 
-    addView(column, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    val columnWidth = if (config.fitContent) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+    addView(column, LayoutParams(columnWidth, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+    countIndex = childCount
+    if (config.duplicateCount > 1) updateCount(config.duplicateCount)
+
+    if (indicator != null) {
+      val label = TextView(context).apply {
+        setTextColor(config.titleStyle.color)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        gravity = Gravity.END
+        typeface = Typeface.DEFAULT_BOLD
+        fontFeatureSettings = "tnum"
+        minWidth = dpInt(44f)
+      }
+      percentage = label
+      addView(label, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        marginStart = dpInt(8f)
+      })
+      updateProgress(config.progress)
+    }
 
     if (config.closeButton && config.dismissible) {
       val touchPadding = dpInt(6f)
@@ -155,6 +195,130 @@ class NativeToastView(
         },
       )
     }
+  }
+
+  fun updateCount(count: Int) {
+    val badge = countBadge ?: ToastCountBadge(context, config).also {
+      countBadge = it
+      addView(it, countIndex, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+        marginStart = dpInt(8f)
+      })
+    }
+    badge.showCount(count)
+    updateAccessibilityLabel()
+    if (isAttachedToWindow) announceForAccessibility(contentDescription)
+  }
+
+  private fun updateAccessibilityLabel() {
+    contentDescription = listOfNotNull(
+      config.title.takeIf { it.isNotBlank() }, countBadge?.contentDescription, config.description, percentage?.text
+    ).joinToString(". ")
+  }
+
+  fun updateProgress(progress: Float) {
+    if (config.countdown) {
+      setProgressLabel("${kotlin.math.ceil(progress * config.durationMs.toDouble() / 1000).toInt()}s")
+    }
+    progressAnimator?.cancel()
+    if (!isAttachedToWindow || displayedProgress == progress || config.progressStyle == "none") {
+      drawFraction(progress)
+      return
+    }
+    val distance = abs(progress - displayedProgress)
+    progressAnimator = ValueAnimator.ofFloat(displayedProgress, progress).apply {
+      duration = (85L + (distance * 420).toLong()).coerceAtMost(280L)
+      interpolator = android.view.animation.LinearInterpolator()
+      addUpdateListener { drawFraction(it.animatedValue as Float) }
+      start()
+    }
+  }
+
+  private fun setProgressLabel(label: String) {
+    if (percentage?.text == label) return
+    percentage?.text = label
+    updateAccessibilityLabel()
+  }
+
+  private fun drawFraction(value: Float) {
+    if (!config.countdown) setProgressLabel("${(value * 100).roundToInt()}%")
+    displayedProgress = value
+    indicator?.setFraction(value)
+    if (hasBar || config.progressStyle == "border") invalidate()
+  }
+
+  override fun dispatchDraw(canvas: Canvas) {
+    super.dispatchDraw(canvas)
+    if (hasBar) {
+      canvas.save()
+      canvas.translate(paddingLeft.toFloat(), height - paddingBottom + dp(10f))
+      indicator?.drawProgress(canvas, width - paddingLeft - paddingRight, dpInt(4f))
+      canvas.restore()
+    } else if (config.progressStyle == "border") {
+      indicator?.drawProgress(canvas, width, height)
+    }
+  }
+
+  var islandLift = 0
+    private set
+
+  fun setIslandLift(lift: Int) {
+    if (islandLift == lift) return
+    setPadding(paddingLeft, paddingTop - islandLift + lift, paddingRight, paddingBottom)
+    islandLift = lift
+  }
+
+  private var revealAnimator: ValueAnimator? = null
+  private var revealFraction = 1f
+  private var previousIslandWidth = 0
+  private val islandOutline = object : ViewOutlineProvider() {
+    override fun getOutline(view: View, outline: Outline) {
+      val docked = islandLift > 0
+      val updating = previousIslandWidth > 0
+      val seedWidth = if (updating) previousIslandWidth else dpInt(if (docked) 44f else 104f)
+      val seedHeight = if (updating) height else dpInt(34f)
+      val insetX = ((width - seedWidth).coerceAtLeast(0) * (1f - revealFraction) / 2).roundToInt()
+      val insetY = ((height - seedHeight).coerceAtLeast(0) * (1f - revealFraction)).roundToInt()
+      outline.setRoundRect(insetX, if (docked) 0 else insetY / 2,
+        width - insetX, height - if (docked) insetY else insetY / 2, dp(config.style.borderRadiusDp))
+    }
+  }
+
+  // Grow the shell from the camera without stretching the text or icons.
+  fun revealIsland(previousWidth: Int = 0) {
+    if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return
+    previousIslandWidth = previousWidth
+    clipToOutline = true
+    outlineProvider = islandOutline
+    revealAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+      duration = (config.motionMs * 1.5f).toLong()
+      interpolator = android.view.animation.PathInterpolator(0.2f, 0.8f, 0.2f, 1f)
+      addUpdateListener {
+        revealFraction = it.animatedFraction
+        invalidateOutline()
+      }
+      start()
+    }
+  }
+
+  fun collapseIsland(fraction: Float) {
+    revealAnimator?.cancel()
+    revealAnimator = null
+    previousIslandWidth = 0
+    clipToOutline = true
+    outlineProvider = islandOutline
+    revealFraction = 1f - fraction
+    invalidateOutline()
+  }
+
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    val spec = if (config.fitContent) {
+      val limit = if (islandLift > 0) {
+        // Leave room on both sides for the clock and status icons.
+        (resources.displayMetrics.widthPixels - dpInt(184f)).coerceIn(dpInt(172f), dpInt(240f))
+      } else minOf(resources.displayMetrics.widthPixels - dpInt(32f), dpInt(500f))
+      MeasureSpec.makeMeasureSpec(minOf(MeasureSpec.getSize(widthMeasureSpec), limit), MeasureSpec.AT_MOST)
+    } else widthMeasureSpec
+    super.onMeasure(spec, heightMeasureSpec)
   }
 
   private fun boxBackground(style: ToastBoxStyle) = GradientDrawable().apply {
@@ -223,6 +387,8 @@ class NativeToastView(
   }
 
   private fun createIconView(): View? {
+    if (indicator != null && config.progressStyle == "ring") return indicator
+    if (indicator != null && config.icon == null && config.variant == "loading") return null
     val icon = config.icon ?: return createStateIconView()
 
     return when (icon.type) {
@@ -279,7 +445,8 @@ class NativeToastView(
       isIndeterminate = true
       indeterminateTintList = ColorStateList.valueOf(config.iconColor)
     }
-    "success", "error", "warning", "info" -> ToastGlyphView(context, config.variant, config.iconColor)
+    "success", "error", "warning", "info" ->
+      ToastGlyphView(context, config.variant, config.iconColor, config.iconAnimationDurationMs)
     else -> null
   }
 
@@ -359,16 +526,14 @@ class NativeToastView(
     super.onAttachedToWindow()
     announceForAccessibility(contentDescription)
     sendAccessibilityEvent(AccessibilityEvent.TYPE_ANNOUNCEMENT)
-    if (config.haptic) {
-      try {
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-      } catch (_: Throwable) {
-        // Optional haptics must never crash toast rendering.
-      }
-    }
+    playToastHaptic(config.haptic)
+    if (config.sound.isNotBlank()) playToastSound(context, config.sound)
   }
 
   override fun onDetachedFromWindow() {
+    removeCallbacks(hold)
+    progressAnimator?.cancel()
+    revealAnimator?.cancel()
     wiggleAnimator?.cancel()
     super.onDetachedFromWindow()
   }
@@ -407,6 +572,8 @@ class NativeToastView(
       MotionEvent.ACTION_DOWN -> {
         startGesture(event)
         isPressed = true
+        if (config.pauseOnTouch) listener.onTouching(true)
+        if (config.longPressEnabled) postDelayed(hold, 450L)
       }
 
       MotionEvent.ACTION_MOVE -> {
@@ -418,12 +585,19 @@ class NativeToastView(
             isPressed = false
           }
         }
-        if (isSwiping) listener.onSwipeMove(swipeOffset(event))
+        if (isSwiping) {
+          val offset = swipeOffset(event)
+          val delta = event.eventTime - lastTime
+          if (delta > 0) velocity = (offset - lastOffset) * 1000f / delta
+          lastTime = event.eventTime
+          lastOffset = offset
+          listener.onSwipeMove(offset)
+        }
       }
 
       MotionEvent.ACTION_UP -> {
         when {
-          isSwiping -> listener.onSwipeEnd(swipeOffset(event))
+          isSwiping -> listener.onSwipeEnd(swipeOffset(event), if (event.eventTime - lastTime < 100) velocity else 0f)
           isTapCandidate -> performClick()
         }
         endGesture()
@@ -444,6 +618,9 @@ class NativeToastView(
   }
 
   private fun startGesture(event: MotionEvent) {
+    lastTime = event.eventTime
+    lastOffset = 0f
+    velocity = 0f
     downX = event.rawX
     downY = event.rawY
     isSwiping = false
@@ -451,6 +628,8 @@ class NativeToastView(
   }
 
   private fun endGesture() {
+    removeCallbacks(hold)
+    if (config.pauseOnTouch && !isSwiping) listener.onTouching(false)
     isPressed = false
     isSwiping = false
     isTapCandidate = false
@@ -466,7 +645,7 @@ class NativeToastView(
   }
 
   private fun shouldStartSwipe(event: MotionEvent): Boolean {
-    if (!config.dismissible) return false
+    if (!config.dismissible || !config.swipeEnabled) return false
     val dx = abs(event.rawX - downX)
     val dy = abs(event.rawY - downY)
     return if (swipesHorizontally) dx > touchSlop && dx > dy else dy > touchSlop && dy > dx
@@ -479,7 +658,8 @@ class NativeToastView(
     } else {
       axisOffset
     }
-    if (raw < 0f) return raw
+    if (raw < 0f || config.swipeDirection == "horizontal") return raw
+    if (!config.rubberBand) return 0f
 
     // Elastic resistance away from the dismiss direction.
     val distance = raw / resources.displayMetrics.density

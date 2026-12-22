@@ -17,6 +17,8 @@ typedef void (^SuperToastEventHandler)(NSString *toastId, NSString *type);
 
 - (void)show:(SuperToastConfig *)config;
 - (void)dismiss:(nullable NSString *)toastId;
+- (void)setProgress:(CGFloat)progress forToast:(NSString *)toastId;
+- (void)setPaused:(BOOL)paused forToast:(NSString *)toastId;
 - (void)wiggle:(NSString *)toastId;
 /** Removes every toast without events. */
 - (void)invalidate;

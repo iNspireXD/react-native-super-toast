@@ -7,6 +7,8 @@ import type {
   NativeToastIcon,
   NativeToastOptions,
 } from './NativeSuperToast';
+import { resolveFeedback } from './feedback';
+import { clampProgress, presets } from './presets';
 import { palettes } from './theme';
 import type {
   ToastAction,
@@ -34,6 +36,50 @@ let toastHostConfig: ToastHostProps = {};
 
 export function setToastHostConfig(config: ToastHostProps): void {
   toastHostConfig = config;
+}
+
+export function queueSettings(config = toastHostConfig) {
+  return {
+    queue: config.queue,
+    limit: Math.max(1, config.visibleToasts ?? toastDefaults.visibleToasts),
+  };
+}
+
+export function resolvePosition(
+  options: ToastOptions,
+  config = toastHostConfig
+): ToastPosition {
+  const preset =
+    presets[options.preset ?? config.preset ?? 'default'] ?? presets.default;
+  return (
+    options.position ??
+    config.position ??
+    preset.position ??
+    toastDefaults.position
+  );
+}
+
+export function duplicatePolicy(
+  title: string,
+  variant: ToastVariant,
+  options: ToastOptions,
+  config = toastHostConfig
+) {
+  // Explicit IDs and independent async operations own their own lifecycle.
+  const canGroup =
+    options.id === undefined &&
+    variant !== 'loading' &&
+    options.progress === undefined;
+  return {
+    identity: canGroup
+      ? JSON.stringify([
+          resolvePosition(options, config),
+          options.dedupeKey ?? [variant, title, options.description ?? ''],
+        ])
+      : undefined,
+    behavior: options.duplicateBehavior ?? config.duplicateBehavior ?? 'allow',
+    windowMs: options.duplicateWindow ?? config.duplicateWindow ?? 3000,
+  };
 }
 
 export function fontIcon(options: Omit<ToastFontIcon, 'type'>): ToastFontIcon {
@@ -137,8 +183,11 @@ export function normalizeIcon(
   return undefined;
 }
 
-function resolveScheme(invert: boolean): 'light' | 'dark' {
-  const theme = toastHostConfig.theme ?? toastDefaults.theme;
+function resolveScheme(
+  invert: boolean,
+  config: ToastHostProps
+): 'light' | 'dark' {
+  const theme = config.theme ?? toastDefaults.theme;
   const scheme =
     theme === 'system'
       ? Appearance.getColorScheme() === 'dark'
@@ -159,12 +208,16 @@ function resolveOffset(
   return position === 'bottom-center' ? offset.bottom : offset.top;
 }
 
-function resolveDuration(variant: ToastVariant, duration?: number): number {
+function resolveDuration(
+  variant: ToastVariant,
+  duration: number | undefined,
+  config: ToastHostProps
+): number {
   const value =
     duration ??
     (variant === 'loading'
       ? Infinity
-      : (toastHostConfig.duration ?? toastDefaults.duration));
+      : (config.duration ?? toastDefaults.duration));
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
@@ -172,26 +225,58 @@ export function resolveToast(
   id: string,
   title: string,
   variant: ToastVariant,
-  options: ToastOptions
+  options: ToastOptions,
+  sameVariant = false,
+  config = toastHostConfig
 ): NativeToastOptions {
-  const config = toastHostConfig;
   const toastOptions = config.toastOptions ?? {};
-  const colors =
-    palettes[resolveScheme(options.invert ?? config.invert ?? false)];
+  const name = options.preset ?? config.preset ?? 'default';
+  const preset = presets[name] ?? presets.default;
+  const scheme = preset.dark
+    ? 'dark'
+    : resolveScheme(options.invert ?? config.invert ?? false, config);
+  const colors = palettes[scheme];
+  const duration = resolveDuration(variant, options.duration, config);
+  const countdown =
+    !!options.countdown && duration > 0 && options.progress === undefined;
+  const progress = countdown
+    ? 1
+    : options.progress === undefined
+      ? -1
+      : clampProgress(options.progress);
+  const progressStyle =
+    countdown && options.countdown
+      ? options.countdown === 'text'
+        ? 'none'
+        : options.countdown
+      : (options.progressStyle ?? config.progressStyle ?? 'bar');
+  const animation = options.animation ?? config.animation;
+  const motion =
+    typeof animation === 'string'
+      ? { enter: animation, exit: animation }
+      : animation;
+  const island = name === 'island';
+  const appearance = { ...config.appearance, ...options.appearance };
   const tone = variant === 'loading' ? 'info' : variant;
   const rich =
-    (options.richColors ?? config.richColors ?? false) && tone !== 'default'
+    !island &&
+    (options.richColors ?? config.richColors ?? false) &&
+    tone !== 'default'
       ? colors.rich[tone]
       : undefined;
 
   const iconColor =
     options.styles?.icon?.color ??
     rich?.foreground ??
-    (variant === 'loading'
-      ? colors.textSecondary
-      : tone === 'default'
-        ? colors.textPrimary
-        : colors[tone]);
+    (progress >= 0 && variant === 'loading'
+      ? island
+        ? '#64e6c4'
+        : colors.info
+      : variant === 'loading'
+        ? colors.textSecondary
+        : tone === 'default'
+          ? colors.textPrimary
+          : colors[tone]);
 
   const button = (
     action: ToastAction | undefined,
@@ -207,17 +292,33 @@ export function resolveToast(
         }
       : undefined;
 
-  const position =
-    options.position ?? config.position ?? toastDefaults.position;
+  const position = resolvePosition(options, config);
+  const gestures = { ...config.gestures, ...options.gestures };
 
   return {
     id,
     variant,
+    island,
+    enterMotion: motion?.enter ?? 'default',
+    exitMotion: motion?.exit ?? 'default',
+    motionMs: Math.max(0, motion?.duration ?? 300),
+    pauseOnTouch: gestures.pauseOnTouch ?? false,
+    swipeEnabled: gestures.swipeToDismiss ?? true,
+    rubberBand: gestures.rubberBand ?? true,
+    thresholdHaptic: options.haptic !== false && !!gestures.hapticOnThreshold,
+    longPressEnabled: !!(options.onLongPress || gestures.longPressToExpand),
+    expandable: !!options.expandedContent,
+    fitContent:
+      !!preset.fitContent &&
+      (island || !(progress >= 0 && progressStyle === 'bar')),
+    progress,
+    progressStyle,
     title,
     description: options.description || undefined,
     icon: normalizeIcon(options.icon ?? config.icons?.[variant as 'success']),
     iconColor,
-    duration: resolveDuration(variant, options.duration),
+    duration,
+    countdown,
     position,
     dismissible: options.dismissible ?? true,
     closeButton: options.closeButton ?? config.closeButton ?? false,
@@ -226,8 +327,11 @@ export function resolveToast(
       rich?.foreground ??
       colors.textSecondary,
     swipeDirection:
-      config.swipeToDismissDirection ?? toastDefaults.swipeToDismissDirection,
-    haptic: options.haptic ?? config.haptic ?? false,
+      options.onSwipeLeft || options.onSwipeRight
+        ? 'horizontal'
+        : (config.swipeToDismissDirection ??
+          toastDefaults.swipeToDismissDirection),
+    ...resolveFeedback(variant, config, options, sameVariant),
     enableStacking: config.enableStacking ?? false,
     expandOnPress: config.expandOnPress ?? false,
     visibleToasts: Math.max(
@@ -244,6 +348,9 @@ export function resolveToast(
         borderRadius: 16,
         padding: 16,
       },
+      preset.style,
+      rich && { backgroundColor: rich.background, borderColor: rich.border },
+      { borderRadius: appearance.borderRadius },
       toastOptions.style,
       toastOptions[variant],
       options.style,

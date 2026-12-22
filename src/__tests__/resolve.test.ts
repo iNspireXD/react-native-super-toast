@@ -113,3 +113,177 @@ it('merges styles from the host, variant, and toast in order', () => {
     },
   });
 });
+
+it('resolves automatic haptics for every variant', () => {
+  setToastHostConfig({ haptic: 'auto' });
+  const variants = [
+    'default',
+    'success',
+    'warning',
+    'error',
+    'info',
+    'loading',
+  ] as const;
+  expect(
+    variants.map((variant) => resolveToast('1', 'Hello', variant, {}).haptic)
+  ).toEqual(['selection', 'success', 'warning', 'error', 'light', 'none']);
+});
+
+it('applies per-toast overrides before variant and host defaults', () => {
+  expect(resolveToast('1', 'Saved', 'success', {})).toMatchObject({
+    haptic: 'none',
+    actionHaptic: 'none',
+    dismissHaptic: 'none',
+    iconAnimationDurationMs: 0,
+  });
+  setToastHostConfig({
+    haptic: 'soft',
+    animatedIcons: true,
+    haptics: {
+      success: 'rigid',
+      error: false,
+      action: 'auto',
+      dismiss: 'auto',
+    },
+  });
+  expect(resolveToast('1', 'Saved', 'success', {})).toMatchObject({
+    haptic: 'rigid',
+    actionHaptic: 'medium',
+    dismissHaptic: 'selection',
+    iconAnimationDurationMs: 1000,
+  });
+  expect(resolveToast('1', 'Oops', 'error', {}).haptic).toBe('none');
+  expect(resolveToast('1', 'Hello', 'info', {}).haptic).toBe('soft');
+  expect(
+    resolveToast('1', 'Saved', 'success', { haptic: 'heavy' }).haptic
+  ).toBe('heavy');
+  expect(
+    resolveToast('1', 'Saved', 'success', {
+      haptic: false,
+      animatedIcons: false,
+    })
+  ).toMatchObject({
+    haptic: 'none',
+    actionHaptic: 'none',
+    dismissHaptic: 'none',
+    iconAnimationDurationMs: 0,
+  });
+});
+
+it('uses the host icon speed unless a toast overrides or disables it', () => {
+  setToastHostConfig({ animatedIcons: true, iconAnimationSpeed: 'slow' });
+  expect(resolveToast('1', 'Saved', 'success', {})).toMatchObject({
+    iconAnimationDurationMs: 1500,
+    duration: 4000,
+  });
+  expect(
+    resolveToast('1', 'Saved', 'success', {
+      iconAnimationSpeed: 'fast',
+      duration: 2500,
+    })
+  ).toMatchObject({ iconAnimationDurationMs: 600, duration: 2500 });
+  expect(
+    resolveToast('1', 'Saved', 'success', {
+      animatedIcons: false,
+      iconAnimationSpeed: 'normal',
+    }).iconAnimationDurationMs
+  ).toBe(0);
+});
+
+it('keeps icons static when only a speed is configured', () => {
+  setToastHostConfig({ iconAnimationSpeed: 'fast' });
+  expect(
+    resolveToast('1', 'Saved', 'success', {}).iconAnimationDurationMs
+  ).toBe(0);
+  expect(
+    resolveToast('1', 'Saved', 'success', { animatedIcons: true })
+      .iconAnimationDurationMs
+  ).toBe(600);
+});
+
+it('fits compact presets to content, reserves room for bars and respects overrides', () => {
+  setToastHostConfig({ preset: 'island' });
+  expect(resolveToast('1', 'Saved', 'success', {})).toMatchObject({
+    fitContent: true,
+    style: { backgroundColor: '#000000' },
+    titleStyle: { color: '#ffffff' },
+  });
+  expect(
+    resolveToast('1', 'Saved', 'success', {
+      preset: 'pill',
+      style: { borderRadius: 9 },
+    })
+  ).toMatchObject({
+    fitContent: true,
+    style: { borderRadius: 9 },
+  });
+  expect(
+    resolveToast('1', 'Uploading', 'loading', { progress: 0.3 })
+  ).toMatchObject({
+    progressStyle: 'bar',
+    island: true,
+    fitContent: true,
+    iconColor: '#64e6c4',
+  });
+  expect(
+    resolveToast('1', 'Upload', 'loading', { preset: 'pill', progress: 0.5 })
+  ).toMatchObject({
+    island: false,
+    fitContent: false,
+  });
+  expect(
+    resolveToast('1', 'Archived', 'default', { preset: 'snackbar' }).position
+  ).toBe('bottom-center');
+  expect(
+    resolveToast('1', 'Archived', 'default', {
+      preset: 'snackbar',
+      position: 'center',
+    }).position
+  ).toBe('center');
+});
+
+it('resolves card motion independently from icon timing and combines gesture overrides', () => {
+  setToastHostConfig({
+    animation: { enter: 'spring', exit: 'fade', duration: 420 },
+    gestures: { pauseOnTouch: true, rubberBand: false },
+  });
+  expect(
+    resolveToast('1', 'Saved', 'success', {
+      gestures: { hapticOnThreshold: true },
+    })
+  ).toMatchObject({
+    enterMotion: 'spring',
+    exitMotion: 'fade',
+    motionMs: 420,
+    pauseOnTouch: true,
+    thresholdHaptic: true,
+    rubberBand: false,
+  });
+  expect(
+    resolveToast('2', 'Error', 'error', { animation: 'none' }).exitMotion
+  ).toBe('none');
+});
+
+it('keeps audio opt-in, variant-aware and quiet on updates', () => {
+  expect(resolveToast('1', 'Hi', 'success', {}).sound).toBe('');
+  setToastHostConfig({ sounds: { success: 'chime' } });
+  expect(resolveToast('1', 'Hi', 'success', {}).sound).toBe('supertoast_chime');
+  expect(resolveToast('1', 'Hi', 'success', {}, true).sound).toBe('');
+  expect(resolveToast('1', 'Hi', 'success', { sound: false }).sound).toBe('');
+});
+
+it('falls back to the default card for an unknown preset from JavaScript', () => {
+  const legacy = { preset: 'retired' as never };
+  expect(resolveToast('1', 'Saved', 'success', legacy)).toEqual(
+    resolveToast('1', 'Saved', 'success', {})
+  );
+});
+
+it('keeps corner radius overrides on solid cards', () => {
+  setToastHostConfig({ appearance: { borderRadius: 20 } });
+  expect(resolveToast('1', 'Hello', 'info', {}).style.borderRadius).toBe(20);
+  expect(
+    resolveToast('1', 'Hello', 'info', { appearance: { borderRadius: 8 } })
+      .style.borderRadius
+  ).toBe(8);
+});
