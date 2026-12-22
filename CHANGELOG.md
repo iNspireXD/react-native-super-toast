@@ -1,5 +1,21 @@
 # Changelog
 
+# [0.3.0](https://github.com/iNspireXD/react-native-super-toast/compare/v0.2.2...v0.3.0) (2026-12-22)
+
+
+### Features
+
+* add progress, presets, haptics, queues and toast lifecycle APIs ([#4](https://github.com/iNspireXD/react-native-super-toast/issues/4)) ([4c961ad](https://github.com/iNspireXD/react-native-super-toast/commit/4c961ad62bd779af4148b0f4b9a3391f034920c0))
+* support AGP 9 and require RN 0.85+ ([#5](https://github.com/iNspireXD/react-native-super-toast/issues/5)) ([2c2c14d](https://github.com/iNspireXD/react-native-super-toast/commit/2c2c14d885f6dcebb4366ebc46445b345efebaf8))
+
+
+### BREAKING CHANGES
+
+* react-native peer dependency is now >=0.85.0 (was *).
+Older versions and the legacy architecture are not supported.
+
+* chore: sync yarn.lock with react-native peer range
+
 ## [0.2.2](https://github.com/iNspireXD/react-native-super-toast/compare/v0.2.1...v0.2.2) (2026-12-15)
 
 
